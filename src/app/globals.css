@@ -26,6 +26,7 @@ body {
 .status { display: flex; align-items: center; gap: 8px; color: #586860; font-size: 12px; font-weight: 600; }
 .status > span, .eyebrow > span, .small-dot { width: 7px; height: 7px; display: inline-block; border-radius: 50%; background: #79a987; }
 .hero { display: grid; grid-template-columns: 1.05fr .85fr; gap: 10%; align-items: center; padding: 112px 0 124px; }
+.hero.sharing { gap: 7%; padding: 70px 0 84px; }
 .eyebrow { display: flex; align-items: center; gap: 9px; color: var(--green); font-size: 11px; font-weight: 700; letter-spacing: .14em; }
 h1, h2, h3, p { margin: 0; }
 h1 { max-width: 650px; margin-top: 24px; font-family: Georgia, serif; font-size: clamp(48px, 5.3vw, 76px); font-weight: 400; line-height: 1.06; letter-spacing: -.055em; }
@@ -43,6 +44,30 @@ h1 em { color: #4a7656; font-weight: 400; }
 .preview-action { max-width: 260px; margin: 0 auto; padding: 15px; border-radius: 6px; background: #edf1ec; color: #586860; font-size: 13px; font-weight: 700; }
 .preview-bottom { padding: 19px 26px; border-top: 1px solid #edf0ea; font-size: 10px; letter-spacing: 0; }
 .small-dot { width: 6px; height: 6px; margin-right: 6px; }
+.demo-card { min-width: 0; }
+.demo-card .preview-top { color: var(--green); }
+.card-body, .card-body form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.card-body { padding: clamp(18px, 3vw, 30px); }
+.card-body h2 { font: 400 28px/1.2 Georgia, serif; letter-spacing: -.035em; }
+.card-body p { color: #50625b; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.card-body p[role="alert"] { color: #98332a; }
+.card-body label { font-size: 14px; font-weight: 700; }
+.card-body :is(textarea, select, input, pre) { width: 100%; margin: 0; padding: 12px; border: 1px solid #899d91; border-radius: 7px; color: var(--ink); background: #fcfdf9; font-size: 16px; line-height: 1.5; }
+.card-body :is(textarea, select, input) { margin-top: -6px; }
+.card-body textarea { resize: vertical; min-height: 100px; }
+.card-body textarea[aria-invalid="true"] { border-color: #98332a; }
+.card-body #size { margin-top: -8px; font-size: 12px; text-align: right; }
+.card-body pre { font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 45vh; overflow: auto; }
+.card-body button { padding: 13px; min-height: 46px; border: 1px solid #ccd8ce; border-radius: 7px; color: var(--green); font-size: 14px; font-weight: 700; cursor: pointer; }
+.card-body button:hover:not(:disabled) { background: #edf5ea; }
+.card-body button.primary { color: white; background: var(--green); border-color: transparent; }
+.card-body button.primary:hover:not(:disabled) { background: #194936; }
+.card-body button:disabled { background: #edf1ec; color: #586860; cursor: not-allowed; }
+.card-body .actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.actions button { flex: 1 0 auto; }
+.recipient { max-width: 520px; margin: 0 auto; padding: 68px 0 88px; }
+.recipient h1 { margin: 0 0 36px; font-size: clamp(42px, 5vw, 54px); text-align: center; }
+.recipient .notice { max-width: none; margin-top: 24px; }
 .how { padding: 60px 0 95px; border-top: 1px solid #dfe5dc; }
 .section-heading { display: flex; justify-content: space-between; align-items: end; gap: 20px; }
 .section-heading h2 { margin-top: 13px; font-family: Georgia, serif; font-size: 36px; font-weight: 400; letter-spacing: -.04em; }
@@ -53,12 +78,14 @@ h1 em { color: #4a7656; font-weight: 400; }
 .principles p { max-width: 300px; margin-top: 12px; color: var(--muted); font-size: 13px; line-height: 1.75; }
 footer { display: flex; justify-content: space-between; gap: 20px; padding: 26px 0; border-top: 1px solid #dfe5dc; color: var(--muted); font-size: 11px; }
 footer span span { padding: 0 5px; color: #87a892; }
-a:focus-visible { outline: 3px solid #245c4a; outline-offset: 4px; }
+:focus-visible { outline: 3px solid #245c4a; outline-offset: 3px; }
 
 @media (max-width: 700px) {
   .shell { padding: 0 6%; }
   .site-header { height: 76px; }
-  .hero { grid-template-columns: 1fr; gap: 45px; padding: 70px 0; }
+  .hero, .hero.sharing { grid-template-columns: minmax(0, 1fr); gap: 36px; padding: 48px 0; }
+  .recipient { padding: 48px 0; }
+  .status { font-size: 11px; }
   h1 { font-size: clamp(45px, 12vw, 64px); }
   .section-heading, footer { align-items: start; flex-direction: column; }
   .principles { grid-template-columns: 1fr; gap: 32px; margin-top: 38px; }

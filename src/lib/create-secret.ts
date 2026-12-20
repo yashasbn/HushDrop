@@ -24,5 +24,5 @@ export async function createSecret(plaintext: string, ttlSeconds: SecretTtl) {
   }
   const shareUrl = new URL(`/s/${result.id}`, window.location.origin);
   shareUrl.hash = `k=${key}`;
-  return { shareUrl: shareUrl.toString(), revokeToken, expiresAt: result.expiresAt };
+  return { id: result.id, shareUrl: shareUrl.toString(), revokeToken, expiresAt: result.expiresAt };
 }
