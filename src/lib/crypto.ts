@@ -26,6 +26,15 @@ function decode(value: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
+export function isSecretKey(value: string): boolean {
+  if (value.length !== 43) return false;
+  try {
+    return decode(value).byteLength === 32;
+  } catch {
+    return false;
+  }
+}
+
 export async function encryptSecret(
   plaintext: string,
   ttlSeconds: SecretTtl,

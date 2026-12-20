@@ -1,0 +1,98 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { decryptSecret, isSecretKey } from "../../../lib/crypto";
+import { CopyButton } from "../../demo-card";
+
+type Reveal =
+  | { state: "ready" | "claiming" | "cleared" }
+  | { state: "revealed"; message: string }
+  | { state: "error"; reason: string };
+
+export function Recipient({ id, enabled }: { id: string; enabled: boolean }) {
+  const key = useRef<string | null>(null);
+  const [result, setResult] = useState<Reveal>({ state: "ready" });
+
+  useEffect(() => {
+    function takeFragment() {
+      const { hash, pathname } = window.location;
+      if (!hash) return;
+      window.history.replaceState(window.history.state, "", pathname);
+      const candidate = hash.slice(3);
+      key.current = enabled && hash.startsWith("#k=") && isSecretKey(candidate) ? candidate : null;
+    }
+    takeFragment();
+    function reopen() {
+      key.current = null;
+      takeFragment();
+      setResult((current) => current.state === "claiming" ? current : { state: "ready" });
+    }
+    window.addEventListener("hashchange", reopen);
+    return () => window.removeEventListener("hashchange", reopen);
+  }, [enabled]);
+
+  async function reveal() {
+    const secretKey = key.current;
+    if (result.state !== "ready") return;
+    if (!secretKey || !/^[A-Za-z0-9_-]{22}$/.test(id)) {
+      setResult({ state: "error", reason: "Incomplete or invalid link. Open the full original link to try again." });
+      return;
+    }
+    if (!window.crypto.subtle) {
+      setResult({ state: "error", reason: "This browser cannot decrypt the message. The link was not claimed." });
+      return;
+    }
+    key.current = null;
+    setResult({ state: "claiming" });
+    try {
+      const response = await fetch(`/api/secrets/${id}/claim`, {
+        method: "POST",
+        cache: "no-store",
+        redirect: "error",
+      });
+      if (response.status === 404) {
+        setResult({ state: "error", reason: "Link unavailable. It may have expired, been revoked or already been opened." });
+        return;
+      }
+      if (response.status !== 200) throw new Error("Claim failed");
+      const data: unknown = await response.json();
+      if (
+        typeof data !== "object" || data === null ||
+        !("version" in data) || data.version !== 1 ||
+        !("ciphertext" in data) || typeof data.ciphertext !== "string" ||
+        !("iv" in data) || typeof data.iv !== "string"
+      ) throw new Error("Invalid claim response");
+      const message = await decryptSecret(data.ciphertext, data.iv, secretKey);
+      setResult({ state: "revealed", message });
+    } catch {
+      setResult({
+        state: "error",
+        reason: "Could not reveal the message. If it was claimed, retrying cannot recover it. Ask the sender for a new link.",
+      });
+    }
+  }
+
+  if (!enabled) return <p>Sharing is disabled outside the local demo.</p>;
+  if (result.state === "error") return <p role="alert">{result.reason} A failed reveal does not prove someone else opened it.</p>;
+  if (result.state === "cleared") return <p role="status">Message cleared. This link cannot reveal it again.</p>;
+  if (result.state === "revealed") {
+    return (
+      <>
+        <h2><span role="status">Revealed once.</span></h2>
+        <pre dir="auto" tabIndex={0}>{result.message}</pre>
+        <CopyButton value={result.message} label="Copy message" />
+        <button type="button" onClick={() => setResult({ state: "cleared" })}>Clear message</button>
+      </>
+    );
+  }
+  return (
+    <>
+      <h2>Ready to open it?</h2>
+      <p>Loading this page does not open the message. Reveal it only when you can read it now.</p>
+      <p>Once claimed, it cannot be recovered, even if the connection drops.</p>
+      <button className="primary" type="button" disabled={result.state === "claiming"} onClick={reveal}>
+        {result.state === "claiming" ? "Revealing..." : "Reveal"}
+      </button>
+    </>
+  );
+}

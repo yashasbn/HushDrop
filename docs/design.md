@@ -1,9 +1,9 @@
 # HushDrop product and security design
 
-This is the intended design. The static landing page, schema, tests, browser
-encryption module and locally gated creation, claim and revoke APIs are
-implemented. There is no secret-entry or recipient UI or cleanup yet. All demo
-APIs are disabled in production and demo links cannot be opened in a browser.
+This is the intended design. The local demo implements a sender, a recipient,
+browser encryption and locally gated creation, claim and revoke APIs.
+Sharing is disabled in production. Automated cleanup, encrypted labels and
+Teams integration are not implemented.
 
 ## Product requirements
 
@@ -83,8 +83,12 @@ Do not treat the verifier as authorization to revoke.
 Generate IDs from 16 random bytes, with a unique primary key and bounded
 collision retries. Assemble `/s/<id>#k=<key>` in the browser. The landing page
 reads and removes the fragment from the address bar where feasible, retaining
-the key only in memory. GET and HEAD do not decrypt or claim. Do not log full
-URLs; chat and extensions may retain them even when the app does not.
+the key only in memory. Missing or malformed keys prevent a claim. A validly
+encoded but incorrect key cannot be detected until after the claim is consumed.
+GET and HEAD do not decrypt or claim. Leaving the page unmounts the sensitive
+controls; refreshing the sender loses the revocation capability. Do not log
+full URLs; chat, clipboard history and extensions may retain them even when
+the app does not.
 
 The [Drizzle schema](../src/db/schema.ts) and [migration](../drizzle/) constrain
 IDs, IV/ciphertext sizes, verifiers and state consistency. Claim must acquire
@@ -99,8 +103,8 @@ WAL and backups may retain encrypted records beyond SQL cleanup.
 
 | Route | Behavior |
 |---|---|
-| `/` | Sender UI; currently a static introduction |
-| `GET/HEAD /s/:id` | Generic landing page; no claim or persistence |
+| `/` | Sender UI in the local demo, otherwise an introduction |
+| `GET/HEAD /s/:id` | Generic landing page without a database lookup; only the local demo offers Reveal |
 | `POST /api/secrets` | Local demo only: strict JSON `ciphertext`, `iv`, `version`, `ttlSeconds`, `revokeVerifier`; `201` with `id`, `expiresAt` |
 | `POST /api/secrets/:id/claim` | Local demo only: no key or plaintext; `200` with `ciphertext`, `iv`, `version` only once |
 | `POST /api/secrets/:id/revoke` | Local demo only: JSON `revokeToken`; `204` on success |
@@ -135,23 +139,22 @@ decrypt offline. A database dump alone should not suffice in the honest-client
 design. Malicious extensions, recipient screenshots, copied values and
 compromised deployments remain out of scope for that assurance.
 
-Foundation headers deny framing, MIME sniffing and referrer disclosure. Before
-adding secret entry or reveal, verify HSTS on the deployed HTTPS origin,
-`Cache-Control: no-store` on sensitive HTML/API responses, and a Next.js-compatible
-nonce-based CSP (`default-src 'none'`, same-origin connections, nonce-authorized
-scripts, `frame-ancestors 'none'`, `base-uri 'none'`, `form-action 'self'`).
-Verify necessary asset/style directives in a production build; do not enable
-third-party scripts to work around CSP. Avoid prefetch and browser persistence
-of secret material. Check hosting request logging and CDN behavior separately.
+Foundation headers deny framing, MIME sniffing and referrer disclosure. The
+[Next.js proxy](../src/proxy.ts) adds a fresh nonce to the request and response
+CSP for both dynamically rendered pages. Scripts require a nonce or a trusted
+loader. Only development permits eval and inline styles for Next.js tooling.
+Both pages and the demo API responses use `no-store`. Production emits HSTS.
+Before enabling sharing remotely, verify these headers on the deployed HTTPS
+origin and check hosting request logging and CDN behavior separately.
 
 ## Delivery and test matrix
 
 | Milestone | Dependency and definition of done |
 |---|---|
 | 1. Foundation | Build, lint, typecheck, unit test, apply the migration to PostgreSQL 17, and test lifecycle and uniqueness constraints in CI |
-| 2. Create | Browser protocol, client link assembly and local-only endpoint implemented; round-trip empty, multiline, Unicode and 10 KiB; check fresh key/IV, authenticated rejection, and no plaintext/key in captured requests. Sender UI and production controls remain pending |
-| 3. Claim/revoke | Local demo APIs and PostgreSQL tests for concurrent claims, replay, expiry and revoke races; recipient UI, preview and browser network-loss tests remain pending |
-| 4. Sharing/hardening | After 3: verify Teams support against current Microsoft docs; check 320 px and accessibility, origin rules, response headers, rate limits, cleanup, and absence of persisted secret data |
+| 2. Create | Browser protocol, client link assembly and local-only endpoint implemented; round-trip empty, multiline, Unicode and 10 KiB; check fresh key/IV, authenticated rejection, and no plaintext/key in captured requests |
+| 3. Claim/revoke | Local demo APIs and PostgreSQL tests for concurrent claims, replay, expiry and revoke races; Chromium checks previews and lost claim responses |
+| 4. Sharing/hardening | Local sender and recipient UI, 320 px browser checks and page headers implemented. Pending: Teams support verification, accessibility review, production rate limits, cleanup and deployed privacy checks |
 | 5. Release review | After 4: dependency and secret scanning, security and privacy review, load tests and deployed smoke tests; fake-credential demo only until reviewed |
 
 CI checks runtime dependency advisories. The full audit also covers development

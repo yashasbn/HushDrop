@@ -7,22 +7,33 @@ export function reply(message: string, status: number) {
   return Response.json({ error: message }, { status, headers: noStore });
 }
 
-export function checkDemoRequest(request: Request): Response | null {
-  if (process.env.NODE_ENV === "production" || process.env.HUSHDROP_DEMO_CREATE !== "true") {
-    return reply("Demo API is disabled", 503);
-  }
+function demoEnabled() {
+  return process.env.NODE_ENV !== "production" && process.env.HUSHDROP_DEMO_CREATE === "true";
+}
+
+function localOrigin() {
   const value = process.env.HUSHDROP_PUBLIC_ORIGIN;
-  if (!value) return reply("Request not allowed", 403);
+  if (!value) return null;
   try {
     const url = new URL(value);
     if (
       url.origin !== value || !["http:", "https:"].includes(url.protocol) ||
-      !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ||
-      request.headers.get("origin") !== url.origin
-    ) return reply("Request not allowed", 403);
+      !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
+    ) return null;
+    return url.origin;
   } catch {
-    return reply("Request not allowed", 403);
+    return null;
   }
+}
+
+export function demoAvailable() {
+  return demoEnabled() && !!localOrigin() && !!process.env.DATABASE_URL;
+}
+
+export function checkDemoRequest(request: Request): Response | null {
+  if (!demoEnabled()) return reply("Demo API is disabled", 503);
+  const origin = localOrigin();
+  if (!origin || request.headers.get("origin") !== origin) return reply("Request not allowed", 403);
   return null;
 }
 

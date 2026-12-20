@@ -3,10 +3,8 @@
 A browser-encrypted, one-time secret-sharing app in development. **Use fake
 credentials only. HushDrop is not approved for enterprise credentials.**
 
-The landing page and experimental creation, claim and revocation APIs are
-implemented. There is **no secret input, reveal, or revocation UI yet**, and
-generated demo links cannot be opened in a browser. The demo APIs are disabled
-in production.
+The local demo supports browser encryption, expiring links, one-time reveal
+and sender revocation. Sharing is **off by default and disabled in production**.
 See the [product and security design](./docs/design.md) for what comes next.
 
 ## Run locally
@@ -40,7 +38,9 @@ npm run build
 npm audit --omit=dev
 ```
 
-To exercise the incomplete APIs in a **local development server only**,
+## Try the local demo
+
+To try sending and revealing a fake message on **one device**,
 start and migrate a disposable database, then set:
 
 ```sh
@@ -52,26 +52,44 @@ export HUSHDROP_PUBLIC_ORIGIN=http://127.0.0.1:3000
 npm run dev -- --hostname 127.0.0.1
 ```
 
-The origin must exactly match the browser's local origin. Binding the development
+1. Open [127.0.0.1:3000](http://127.0.0.1:3000), enter a test message, choose
+   an expiry (default: 10 minutes), and select **Create link**.
+2. Select **Copy link** and open it in another tab on the same device. Keep
+   the sender tab open: closing, reloading or starting over loses the ability
+   to revoke. To cancel a link before reveal, use **Revoke link** there.
+3. Opening the link does not claim it. The recipient page removes the fragment
+   key from the address bar after loading. If you refresh before revealing,
+   reopen the original full link. Select **Reveal** to claim and decrypt once.
+4. **Clear message** removes the displayed text, not copies or screenshots.
+   Even if the connection drops after a claim, the message cannot be recovered.
+
+The configured origin must exactly match the browser's local origin. Binding the development
 server to loopback is essential: the origin check alone does not authenticate
-non-browser clients. The client
-[`createSecret`](./src/lib/create-secret.ts) function encrypts locally and
-submits only ciphertext and metadata. No UI invokes it yet. Creation is
+non-browser clients. The [sender](./src/app/sender.tsx) encrypts locally and
+submits only ciphertext and metadata. Creation is
 limited globally to 30 requests per minute using PostgreSQL; claim and revoke
 each have a shared limit of 200 requests per minute. One user can exhaust
-these shared limits. The APIs can claim a drop once or revoke it using its
-separate capability. If a claim response is lost, the drop remains consumed and
-cannot be recovered. Only fake data should be used; automated cleanup is not
+these shared limits. Only fake data should be used; automated cleanup is not
 implemented and expired ciphertext remains in the database. The `test:db`
 integration suite exercises these paths without requiring the flag.
+
+To run the Chromium tests, stop any running dev server for this checkout.
+Keep `DATABASE_URL` pointing to the migrated disposable database. Playwright
+starts its own loopback demo on port 3315 and uses fake messages.
+
+```sh
+npx playwright install --only-shell chromium
+npm run test:e2e
+```
 
 ## Vercel
 
 The current landing page can be deployed as a Next.js project on Vercel Hobby
 for a personal, non-commercial demo. It needs no environment variables. Demo
 creation, claiming, and revocation are forcibly disabled in production,
-including Vercel builds. No Vercel
-deployment has been verified yet.
+including Vercel builds. The sender and recipient pages use per-request CSP
+nonces and `no-store`. Production responses include HSTS; verify the headers
+on the actual HTTPS deployment. No Vercel deployment has been verified yet.
 
 For the future vault, configure server-only, environment-specific PostgreSQL
 and rate-limiter credentials. Run migrations separately, not on every build or
