@@ -55,3 +55,13 @@ export const secrets = pgTable(
     ),
   ],
 );
+
+export const rateLimits = pgTable(
+  "rate_limits",
+  {
+    name: text("name").primaryKey(),
+    windowStarted: timestamp("window_started", { withTimezone: true }).notNull(),
+    requests: integer("requests").notNull(),
+  },
+  (table) => [check("rate_limits_requests_positive", sql`${table.requests} > 0`)],
+);

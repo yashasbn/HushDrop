@@ -8,6 +8,13 @@
       "when": 1797771895308,
       "tag": "0000_smooth_norrin_radd",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797777446642,
+      "tag": "0001_blue_valeria_richards",
+      "breakpoints": true
     }
   ]
 }
