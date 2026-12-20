@@ -3,9 +3,10 @@
 A browser-encrypted, one-time secret-sharing app in development. **Use fake
 credentials only. HushDrop is not approved for enterprise credentials.**
 
-Milestone 1 includes a landing page, PostgreSQL schema and migration, and CI.
-There is no secret input, sharing API, or reveal flow yet. See the
-[product and security design](./docs/design.md) for what comes next.
+The landing page and an experimental creation protocol are implemented. There
+is **no secret input, reveal, or revocation UI yet**, and generated demo links
+cannot be opened or recovered. The creation API is disabled in production.
+See the [product and security design](./docs/design.md) for what comes next.
 
 ## Run locally
 
@@ -38,16 +39,34 @@ npm run build
 npm audit --omit=dev
 ```
 
-Milestone 1 local verification: lint, type checking, the landing-page unit
-test, a production build, and all four PostgreSQL 17 integration tests passed.
-The production landing page also returned all four configured baseline
-security headers. This does not verify the future secret-sharing flow.
+To exercise the incomplete creation API in a **local development server only**,
+start and migrate a disposable database, then set:
+
+```sh
+docker compose up -d --wait postgres
+export DATABASE_URL='postgresql://hushdrop:local-development-only@127.0.0.1:54329/hushdrop'
+npm run db:migrate
+export HUSHDROP_DEMO_CREATE=true
+export HUSHDROP_PUBLIC_ORIGIN=http://127.0.0.1:3000
+npm run dev -- --hostname 127.0.0.1
+```
+
+The origin must exactly match the browser's local origin. Binding the development
+server to loopback is essential: the origin check alone does not authenticate
+non-browser clients. The client
+[`createSecret`](./src/lib/create-secret.ts) function encrypts locally and
+submits only ciphertext and metadata. No UI invokes it yet. Creation is
+limited globally to 30 requests per minute using PostgreSQL; one user can
+exhaust this shared limit. Only fake data should be used, because these demo
+records cannot be claimed or revoked and automated cleanup is not implemented.
+The `test:db` integration suite exercises this path without requiring the flag.
 
 ## Vercel
 
 The current landing page can be deployed as a Next.js project on Vercel Hobby
-for a personal, non-commercial demo. It needs no environment variables. No
-Vercel deployment has been verified yet.
+for a personal, non-commercial demo. It needs no environment variables. Demo
+creation is forcibly disabled in production, including Vercel builds. No Vercel
+deployment has been verified yet.
 
 For the future vault, configure server-only, environment-specific PostgreSQL
 and rate-limiter credentials. Run migrations separately, not on every build or
@@ -58,7 +77,7 @@ schedule is enabled yet.
 
 ## Links and passphrases
 
-The planned design stores a unique random identifier with ciphertext, not the
+The creation API stores a unique random identifier with ciphertext, not the
 full URL, fragment key, or any plaintext fingerprint for deduplication. Creating
 two shares for the same text creates two independent links. The database primary
 key rejects a duplicate ID; creation will retry with a fresh ID rather than
