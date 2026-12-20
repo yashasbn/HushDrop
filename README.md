@@ -3,9 +3,10 @@
 A browser-encrypted, one-time secret-sharing app in development. **Use fake
 credentials only. HushDrop is not approved for enterprise credentials.**
 
-The landing page and an experimental creation protocol are implemented. There
-is **no secret input, reveal, or revocation UI yet**, and generated demo links
-cannot be opened or recovered. The creation API is disabled in production.
+The landing page and experimental creation, claim and revocation APIs are
+implemented. There is **no secret input, reveal, or revocation UI yet**, and
+generated demo links cannot be opened in a browser. The demo APIs are disabled
+in production.
 See the [product and security design](./docs/design.md) for what comes next.
 
 ## Run locally
@@ -39,7 +40,7 @@ npm run build
 npm audit --omit=dev
 ```
 
-To exercise the incomplete creation API in a **local development server only**,
+To exercise the incomplete APIs in a **local development server only**,
 start and migrate a disposable database, then set:
 
 ```sh
@@ -56,16 +57,20 @@ server to loopback is essential: the origin check alone does not authenticate
 non-browser clients. The client
 [`createSecret`](./src/lib/create-secret.ts) function encrypts locally and
 submits only ciphertext and metadata. No UI invokes it yet. Creation is
-limited globally to 30 requests per minute using PostgreSQL; one user can
-exhaust this shared limit. Only fake data should be used, because these demo
-records cannot be claimed or revoked and automated cleanup is not implemented.
-The `test:db` integration suite exercises this path without requiring the flag.
+limited globally to 30 requests per minute using PostgreSQL; claim and revoke
+each have a shared limit of 200 requests per minute. One user can exhaust
+these shared limits. The APIs can claim a drop once or revoke it using its
+separate capability. If a claim response is lost, the drop remains consumed and
+cannot be recovered. Only fake data should be used; automated cleanup is not
+implemented and expired ciphertext remains in the database. The `test:db`
+integration suite exercises these paths without requiring the flag.
 
 ## Vercel
 
 The current landing page can be deployed as a Next.js project on Vercel Hobby
 for a personal, non-commercial demo. It needs no environment variables. Demo
-creation is forcibly disabled in production, including Vercel builds. No Vercel
+creation, claiming, and revocation are forcibly disabled in production,
+including Vercel builds. No Vercel
 deployment has been verified yet.
 
 For the future vault, configure server-only, environment-specific PostgreSQL

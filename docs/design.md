@@ -1,9 +1,9 @@
 # HushDrop product and security design
 
 This is the intended design. The static landing page, schema, tests, browser
-encryption module and locally gated creation API are implemented. There is no
-secret-entry UI, claim, revoke or cleanup yet. Creation is disabled in
-production and demo links cannot be opened.
+encryption module and locally gated creation, claim and revoke APIs are
+implemented. There is no secret-entry or recipient UI or cleanup yet. All demo
+APIs are disabled in production and demo links cannot be opened in a browser.
 
 ## Product requirements
 
@@ -102,8 +102,8 @@ WAL and backups may retain encrypted records beyond SQL cleanup.
 | `/` | Sender UI; currently a static introduction |
 | `GET/HEAD /s/:id` | Generic landing page; no claim or persistence |
 | `POST /api/secrets` | Local demo only: strict JSON `ciphertext`, `iv`, `version`, `ttlSeconds`, `revokeVerifier`; `201` with `id`, `expiresAt` |
-| `POST /api/secrets/:id/claim` | No key or plaintext; `200` with `ciphertext`, `iv`, `version` only once |
-| `POST /api/secrets/:id/revoke` | JSON `revokeToken`; `204` on success |
+| `POST /api/secrets/:id/claim` | Local demo only: no key or plaintext; `200` with `ciphertext`, `iv`, `version` only once |
+| `POST /api/secrets/:id/revoke` | Local demo only: JSON `revokeToken`; `204` on success |
 | `GET /api/internal/cleanup` | Vercel scheduler only, authenticated with server-side `CRON_SECRET` |
 
 Omit a public status endpoint until there is a concrete need; it can leak
@@ -111,11 +111,11 @@ existence. Use generic `404` for unavailable claims and failed revocations,
 `400`/`413` for invalid/oversized requests, `403` for disallowed origins, and
 `429` for throttling. Bound streaming body reads, validate same-origin browser
 mutations, and fail closed on rate-limiter failures.
-The demo-only creation endpoint uses one atomic PostgreSQL bucket shared across
-all clients (30 valid creation attempts per minute). It stores no IP addresses;
-the shared bucket allows one user to prevent others creating links. It is not a
-substitute for the distributed, abuse-resistant production limits planned for
-later milestones.
+The demo APIs use atomic PostgreSQL buckets shared across all clients: 30 valid
+creation attempts and 200 claim or revoke attempts per endpoint per minute.
+They store no IP addresses; a shared bucket allows one user to prevent others
+using that endpoint. These are not a substitute for the distributed,
+abuse-resistant production limits planned for later milestones.
 
 ## STRIDE review
 
@@ -150,7 +150,7 @@ of secret material. Check hosting request logging and CDN behavior separately.
 |---|---|
 | 1. Foundation | Build, lint, typecheck, unit test, apply the migration to PostgreSQL 17, and test lifecycle and uniqueness constraints in CI |
 | 2. Create | Browser protocol, client link assembly and local-only endpoint implemented; round-trip empty, multiline, Unicode and 10 KiB; check fresh key/IV, authenticated rejection, and no plaintext/key in captured requests. Sender UI and production controls remain pending |
-| 3. Claim/revoke | After 2: Playwright and PostgreSQL tests for previews, 100 concurrent claims, replay, expiry, revoke races, and network loss after commit |
+| 3. Claim/revoke | Local demo APIs and PostgreSQL tests for concurrent claims, replay, expiry and revoke races; recipient UI, preview and browser network-loss tests remain pending |
 | 4. Sharing/hardening | After 3: verify Teams support against current Microsoft docs; check 320 px and accessibility, origin rules, response headers, rate limits, cleanup, and absence of persisted secret data |
 | 5. Release review | After 4: dependency and secret scanning, security and privacy review, load tests and deployed smoke tests; fake-credential demo only until reviewed |
 
