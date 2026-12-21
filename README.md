@@ -5,7 +5,8 @@ credentials only. HushDrop is not approved for enterprise credentials.**
 
 The local demo supports browser encryption, expiring links, one-time reveal
 and sender revocation. Sharing is **off by default and disabled in production**.
-See the [product and security design](./docs/design.md) for what comes next.
+See the [architecture diagrams](./docs/architecture/README.md) and
+[product and security design](./docs/design.md) for details and what comes next.
 
 ## Run locally
 
@@ -69,9 +70,10 @@ non-browser clients. The [sender](./src/app/sender.tsx) encrypts locally and
 submits only ciphertext and metadata. Creation is
 limited globally to 30 requests per minute using PostgreSQL; claim and revoke
 each have a shared limit of 200 requests per minute. One user can exhaust
-these shared limits. Only fake data should be used; automated cleanup is not
-implemented and expired ciphertext remains in the database. The `test:db`
-integration suite exercises these paths without requiring the flag.
+these shared limits. Only fake data should be used. Expired ciphertext remains
+in the database until the authenticated cleanup endpoint is invoked; no
+automatic schedule is enabled. The `test:db` integration suite exercises these
+paths without requiring the flag.
 
 To run the Chromium tests, stop any running dev server for this checkout.
 Keep `DATABASE_URL` pointing to the migrated disposable database. Playwright
@@ -95,8 +97,18 @@ For the future vault, configure server-only, environment-specific PostgreSQL
 and rate-limiter credentials. Run migrations separately, not on every build or
 request. Isolate preview deployments from production data. Hobby
 [runs cron jobs no more than once a day](https://vercel.com/docs/schedules/cron-jobs/usage-and-pricing);
-claims must enforce expiration independently of cleanup. No cron endpoint or
-schedule is enabled yet.
+claims enforce expiration independently of cleanup. No cron schedule is enabled.
+
+The authenticated `GET /api/internal/cleanup` endpoint clears expired ciphertext
+and deletes metadata for records claimed, revoked or expired at least seven days ago.
+Set a unique, randomly generated `CRON_SECRET` of 32-256 printable non-space
+ASCII characters as a server-only environment variable; requests must send it
+as `Authorization: Bearer <CRON_SECRET>`. Do not log or commit this value.
+The endpoint also requires `DATABASE_URL` and works independently of the
+local-demo sharing flag. It returns `204` on success and `503` on configuration
+or database failure. Until a scheduler is configured, cleanup must be invoked
+manually. Database backups and WAL may
+retain encrypted data beyond cleanup.
 
 ## Links and passphrases
 

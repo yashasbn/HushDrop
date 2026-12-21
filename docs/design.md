@@ -1,9 +1,9 @@
 # HushDrop product and security design
 
 This is the intended design. The local demo implements a sender, a recipient,
-browser encryption and locally gated creation, claim and revoke APIs.
-Sharing is disabled in production. Automated cleanup, encrypted labels and
-Teams integration are not implemented.
+browser encryption and locally gated creation, claim and revoke APIs, plus an
+authenticated cleanup endpoint. Sharing is disabled in production. A cleanup
+schedule, encrypted labels and Teams integration are not implemented.
 
 ## Product requirements
 
@@ -37,7 +37,7 @@ flowchart LR
     R -->|"TLS: ID; explicit claim"| A
     A -->|"Transactional storage"| P["Managed PostgreSQL"]
     A -->|"Atomic global creation limit"| P
-    C["Authenticated daily scheduler"] --> A
+    C["Authenticated scheduler (planned)"] -.-> A
 ```
 
 The endpoints and browsers are separate trust boundaries. Trust the serving
@@ -95,9 +95,10 @@ IDs, IV/ciphertext sizes, verifiers and state consistency. Claim must acquire
 the row lock and check active status and expiry before releasing old payload
 bytes; clear ciphertext and IV in the same transaction and return the response
 only after commit. Never use an unlocked read-then-update. Revoke competes for
-the same row; expiry is enforced even if cleanup has not run. Proposed cleanup:
-clear expired payloads daily and delete terminal metadata after seven days.
-WAL and backups may retain encrypted records beyond SQL cleanup.
+the same row; expiry is enforced even if cleanup has not run. The authenticated
+cleanup endpoint clears expired payloads and deletes terminal metadata seven
+days after claim, revocation or expiry. It runs only when invoked; scheduling
+is not enabled. WAL and backups may retain encrypted records beyond SQL cleanup.
 
 ### Page map and proposed API
 
@@ -108,7 +109,7 @@ WAL and backups may retain encrypted records beyond SQL cleanup.
 | `POST /api/secrets` | Local demo only: strict JSON `ciphertext`, `iv`, `version`, `ttlSeconds`, `revokeVerifier`; `201` with `id`, `expiresAt` |
 | `POST /api/secrets/:id/claim` | Local demo only: no key or plaintext; `200` with `ciphertext`, `iv`, `version` only once |
 | `POST /api/secrets/:id/revoke` | Local demo only: JSON `revokeToken`; `204` on success |
-| `GET /api/internal/cleanup` | Vercel scheduler only, authenticated with server-side `CRON_SECRET` |
+| `GET /api/internal/cleanup` | Explicitly invoked cleanup, authenticated with server-side `CRON_SECRET`; no scheduler enabled |
 
 Omit a public status endpoint until there is a concrete need; it can leak
 existence. Use generic `404` for unavailable claims and failed revocations,
@@ -154,7 +155,7 @@ origin and check hosting request logging and CDN behavior separately.
 | 1. Foundation | Build, lint, typecheck, unit test, apply the migration to PostgreSQL 17, and test lifecycle and uniqueness constraints in CI |
 | 2. Create | Browser protocol, client link assembly and local-only endpoint implemented; round-trip empty, multiline, Unicode and 10 KiB; check fresh key/IV, authenticated rejection, and no plaintext/key in captured requests |
 | 3. Claim/revoke | Local demo APIs and PostgreSQL tests for concurrent claims, replay, expiry and revoke races; Chromium checks previews and lost claim responses |
-| 4. Sharing/hardening | Local sender and recipient UI, 320 px browser checks and page headers implemented. Pending: Teams support verification, accessibility review, production rate limits, cleanup and deployed privacy checks |
+| 4. Sharing/hardening | Local sender and recipient UI, 320 px browser checks, page headers and authenticated cleanup implemented. Pending: scheduling, Teams support verification, accessibility review, production rate limits and deployed privacy checks |
 | 5. Release review | After 4: dependency and secret scanning, security and privacy review, load tests and deployed smoke tests; fake-credential demo only until reviewed |
 
 CI checks runtime dependency advisories. The full audit also covers development
