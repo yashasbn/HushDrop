@@ -3,6 +3,7 @@ import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as claim } from "../src/app/api/secrets/[id]/claim/route";
 import { POST as revoke } from "../src/app/api/secrets/[id]/revoke/route";
+import { GET as cleanup, HEAD as cleanupHead } from "../src/app/api/internal/cleanup/route";
 import { closeDatabase } from "../src/db/client";
 import { decryptSecret, encryptSecret } from "../src/lib/crypto";
 
@@ -210,5 +211,112 @@ describe("demo claim and revocation API", () => {
     expect((await revoke(revokeRequest(drop.id, "x".repeat(1100)), context(drop.id))).status).toBe(413);
     expect((await claim(claimRequest("bad"), context("bad"))).status).toBe(404);
     expect((await claim(claimRequest(drop.id), context(drop.id))).status).toBe(200);
+  });
+
+  it("requires a configured cleanup secret and never runs cleanup on HEAD", async () => {
+    const drop = await createDrop(true);
+    const secret = randomBytes(32).toString("base64url");
+    const request = (authorization?: string) => new Request("http://localhost:3000/api/internal/cleanup", {
+      headers: authorization ? { authorization } : {},
+    });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      vi.stubEnv("CRON_SECRET", "");
+      expect((await cleanup(request())).status).toBe(503);
+      vi.stubEnv("CRON_SECRET", "too-short");
+      expect((await cleanup(request("Bearer too-short"))).status).toBe(503);
+      vi.stubEnv("CRON_SECRET", secret);
+      const wrongSecret = randomBytes(32).toString("base64url");
+      for (const authorization of [undefined, "Bearer wrong", `Basic ${secret}`, `Bearer ${wrongSecret}`]) {
+        const response = await cleanup(request(authorization));
+        expect(response.status).toBe(401);
+        expect(response.headers.get("cache-control")).toBe("no-store");
+      }
+      const head = cleanupHead();
+      expect(head.status).toBe(405);
+      expect(head.headers.get("cache-control")).toBe("no-store");
+      const [row] = await db`SELECT status, ciphertext FROM secrets WHERE id = ${drop.id}`;
+      expect(row.status).toBe("active");
+      expect(row.ciphertext).not.toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+      log.mockRestore();
+    }
+  });
+
+  it("clears expired payloads and deletes only terminal metadata at least seven days old", async () => {
+    const active = await createDrop();
+    const expired = await createDrop(true);
+    const boundaryExpired = await createDrop(true);
+    const oldExpired = await createDrop(true);
+    const oldConsumed = await createDrop();
+    const oldRevoked = await createDrop();
+    const recentConsumed = await createDrop();
+    const recentRevoked = await createDrop();
+    await db`UPDATE secrets SET created_at = clock_timestamp() - interval '10 days',
+      expires_at = clock_timestamp() - interval '7 days 1 minute' WHERE id = ${oldExpired.id}`;
+    await db`UPDATE secrets SET created_at = clock_timestamp() - interval '10 days',
+      expires_at = clock_timestamp() - interval '7 days' + interval '1 minute' WHERE id = ${boundaryExpired.id}`;
+    await db`UPDATE secrets SET status = 'consumed', ciphertext = NULL, iv = NULL,
+      claimed_at = clock_timestamp() - interval '7 days 1 minute',
+      created_at = clock_timestamp() - interval '10 days',
+      expires_at = clock_timestamp() - interval '7 days' + interval '1 hour' WHERE id = ${oldConsumed.id}`;
+    await db`UPDATE secrets SET status = 'revoked', ciphertext = NULL, iv = NULL,
+      revoked_at = clock_timestamp() - interval '7 days 1 minute',
+      created_at = clock_timestamp() - interval '10 days',
+      expires_at = clock_timestamp() - interval '7 days' + interval '1 hour' WHERE id = ${oldRevoked.id}`;
+    await db`UPDATE secrets SET status = 'consumed', ciphertext = NULL, iv = NULL,
+      claimed_at = clock_timestamp() - interval '7 days' + interval '1 minute',
+      created_at = clock_timestamp() - interval '10 days',
+      expires_at = clock_timestamp() - interval '7 days' + interval '1 hour' WHERE id = ${recentConsumed.id}`;
+    await db`UPDATE secrets SET status = 'revoked', ciphertext = NULL, iv = NULL,
+      revoked_at = clock_timestamp() - interval '7 days' + interval '1 minute',
+      created_at = clock_timestamp() - interval '10 days',
+      expires_at = clock_timestamp() - interval '7 days' + interval '1 hour' WHERE id = ${recentRevoked.id}`;
+    const secret = randomBytes(32).toString("base64url");
+    const request = () => new Request("http://localhost:3000/api/internal/cleanup", {
+      headers: { authorization: `Bearer ${secret}` },
+    });
+    try {
+      vi.stubEnv("CRON_SECRET", secret);
+      const response = await cleanup(request());
+      expect(response.status).toBe(204);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      const rows = await db`SELECT id, status, ciphertext, iv FROM secrets
+        WHERE id IN ${db([active.id, expired.id, boundaryExpired.id, oldExpired.id, oldConsumed.id, oldRevoked.id, recentConsumed.id, recentRevoked.id])}`;
+      expect(rows.find((row) => row.id === active.id)?.status).toBe("active");
+      expect(rows.find((row) => row.id === expired.id)).toMatchObject({
+        status: "expired", ciphertext: null, iv: null,
+      });
+      expect(rows.find((row) => row.id === oldExpired.id)).toBeUndefined();
+      expect(rows.find((row) => row.id === boundaryExpired.id)).toMatchObject({
+        status: "expired", ciphertext: null, iv: null,
+      });
+      expect(rows.find((row) => row.id === oldConsumed.id)).toBeUndefined();
+      expect(rows.find((row) => row.id === oldRevoked.id)).toBeUndefined();
+      expect(rows.find((row) => row.id === recentConsumed.id)?.status).toBe("consumed");
+      expect(rows.find((row) => row.id === recentRevoked.id)?.status).toBe("revoked");
+      expect((await claim(claimRequest(expired.id), context(expired.id))).status).toBe(404);
+      expect((await cleanup(request())).status).toBe(204);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("reports database failures instead of claiming cleanup succeeded", async () => {
+    const secret = randomBytes(32).toString("base64url");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      vi.stubEnv("CRON_SECRET", secret);
+      vi.stubEnv("DATABASE_URL", "");
+      const response = await cleanup(new Request("http://localhost:3000/api/internal/cleanup", {
+        headers: { authorization: `Bearer ${secret}` },
+      }));
+      expect(response.status).toBe(503);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+    } finally {
+      vi.unstubAllEnvs();
+      log.mockRestore();
+    }
   });
 });
