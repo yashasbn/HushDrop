@@ -119,8 +119,21 @@ mutations, and fail closed on rate-limiter failures.
 The demo APIs use atomic PostgreSQL buckets shared across all clients: 30 valid
 creation attempts and 200 claim or revoke attempts per endpoint per minute.
 They store no IP addresses; a shared bucket allows one user to prevent others
-using that endpoint. These are not a substitute for the distributed,
-abuse-resistant production limits planned for later milestones.
+using that endpoint. These are not a substitute for production limits.
+
+A separate PostgreSQL per-client limiter foundation uses the Vercel-provided
+client IP, a server-only keyed pseudonym, and atomic per-action minute buckets.
+It is not connected to the mutation APIs and has not been verified on Vercel.
+Only Vercel-hosted production runtimes may use its forwarded header; self-hosted
+or additional proxy deployments need a separately verified trust boundary.
+Missing configuration, missing or malformed identity, and database failures
+must prevent the operation. Shared IPs share a limit, and clients can change
+addresses. Proposed limits are 30 creates and 200 claims or revocations per
+minute per IP. They are not a substitute for edge protection against traffic
+or database resource exhaustion. The manually invoked cleanup removes client
+buckets whose last minute window started at least one day ago; without cleanup
+they persist, including after key rotation. Backups and WAL can retain
+pseudonymous metadata longer.
 
 ## STRIDE review
 

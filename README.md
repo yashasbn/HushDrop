@@ -107,8 +107,30 @@ as `Authorization: Bearer <CRON_SECRET>`. Do not log or commit this value.
 The endpoint also requires `DATABASE_URL` and works independently of the
 local-demo sharing flag. It returns `204` on success and `503` on configuration
 or database failure. Until a scheduler is configured, cleanup must be invoked
-manually. Database backups and WAL may
-retain encrypted data beyond cleanup.
+manually. Cleanup also removes per-client rate-limit buckets whose last minute
+window started at least one day ago. Database backups and WAL may retain
+encrypted data and bucket metadata beyond cleanup.
+
+### Production rate-limiter foundation
+
+A PostgreSQL per-client limiter is implemented and tested but is **not wired
+into the sharing APIs**. Production sharing remains disabled, and the local
+demo still uses its shared limits. Before enabling production, the APIs must
+call the limiter and fail closed on missing identity, configuration, or database
+errors; deployment and abuse controls must also be reviewed and verified.
+
+The limiter is designed only for requests directly served by Vercel, using its
+[`x-vercel-forwarded-for` header](https://vercel.com/docs/headers/request-headers).
+It requires a separate server-only `RATE_LIMIT_SECRET`: 32 random bytes encoded
+as unpadded base64url, unique per environment. It stores a keyed pseudonym
+instead of the IP address. Key rotation resets existing limits; old buckets
+remain until cleanup runs. These pseudonyms are still potentially personal
+data, and backups can retain them. Shared public IPs share a bucket, while
+changing IP addresses can evade a per-IP limit. The current proposed per-minute
+limits are 30 creates and 200 each for claims and revocations per IP; they
+require production load and abuse testing. An additional edge-level defense
+and database quota monitoring are needed because the limiter itself uses
+database resources. No automatic cleanup schedule is enabled.
 
 ## Links and passphrases
 

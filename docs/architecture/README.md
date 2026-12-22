@@ -24,7 +24,7 @@ flowchart LR
 
     subgraph storage["PostgreSQL"]
         Secrets[("Encrypted secrets and metadata")]
-        Limits[("Shared rate-limit buckets")]
+        Limits[("Rate-limit buckets")]
     end
 
     Channel["User-selected sharing channel"]
@@ -35,6 +35,7 @@ flowchart LR
     Gate --> Secrets
     Gate --> Limits
     Cleanup -->|"Clear expired payloads; delete old metadata"| Secrets
+    Cleanup -->|"Delete stale client buckets"| Limits
     UI -->|"Share link with fragment key"| Channel
     Channel --> Recipient
     Recipient -->|"Request page; fragment stays in browser"| Pages
@@ -53,6 +54,8 @@ flowchart LR
 - Demo mutations require an explicit opt-in and a matching local origin.
   Their PostgreSQL rate-limit buckets are shared across clients, not
   production-grade per-client limits.
+- A separate per-client limiter foundation exists for a future Vercel
+  deployment. It is not connected to the mutation APIs or verified on Vercel.
 
 ## Create and reveal
 
@@ -99,7 +102,9 @@ drop even if cleanup has not run. The authenticated cleanup endpoint clears
 expired ciphertext and deletes terminal metadata seven days after claim,
 revocation or expiry. No automatic schedule is enabled, so expired rows can
 remain active with ciphertext until cleanup is invoked. Backups and WAL may
-retain encrypted data beyond cleanup.
+retain encrypted data beyond cleanup. Cleanup also removes per-client limiter
+buckets whose last minute window started at least one day ago, but does not
+run automatically.
 
 ## Code map
 
@@ -107,11 +112,11 @@ retain encrypted data beyond cleanup.
 |---|---|
 | Sender and recipient UI | [sender](../../src/app/sender.tsx), [recipient](../../src/app/s/%5Bid%5D/recipient.tsx) |
 | Browser encryption and link creation | [crypto](../../src/lib/crypto.ts), [create-secret](../../src/lib/create-secret.ts) |
-| API and shared demo safeguards | [create](../../src/app/api/secrets/route.ts), [claim](../../src/app/api/secrets/%5Bid%5D/claim/route.ts), [revoke](../../src/app/api/secrets/%5Bid%5D/revoke/route.ts), [cleanup](../../src/app/api/internal/cleanup/route.ts), [demo-api](../../src/lib/demo-api.ts) |
+| API and rate-limit safeguards | [create](../../src/app/api/secrets/route.ts), [claim](../../src/app/api/secrets/%5Bid%5D/claim/route.ts), [revoke](../../src/app/api/secrets/%5Bid%5D/revoke/route.ts), [cleanup](../../src/app/api/internal/cleanup/route.ts), [demo-api](../../src/lib/demo-api.ts), [rate-limit foundation](../../src/lib/rate-limit.ts) |
 | Storage and page headers | [database schema](../../src/db/schema.ts), [proxy](../../src/proxy.ts) |
 
 ## Planned, not deployed
 
-A cleanup schedule, production-grade rate limiting and a Vercel deployment
-remain to be implemented or verified. See the
+A cleanup schedule, rate-limiter integration and production verification,
+and a Vercel deployment remain to be implemented or verified. See the
 [product and security design](../design.md) for requirements and trust limits.
