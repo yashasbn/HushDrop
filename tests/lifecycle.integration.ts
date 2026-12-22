@@ -6,6 +6,7 @@ import { POST as revoke } from "../src/app/api/secrets/[id]/revoke/route";
 import { GET as cleanup, HEAD as cleanupHead } from "../src/app/api/internal/cleanup/route";
 import { closeDatabase } from "../src/db/client";
 import { decryptSecret, encryptSecret } from "../src/lib/crypto";
+import { clientLimitPrefix } from "../src/lib/rate-limit";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required for database integration tests");
@@ -317,6 +318,34 @@ describe("demo claim and revocation API", () => {
     } finally {
       vi.unstubAllEnvs();
       log.mockRestore();
+    }
+  });
+
+  it("removes only stale per-client rate buckets during authorized cleanup", async () => {
+    const suffix = randomBytes(16).toString("base64url");
+    const old = `${clientLimitPrefix}create:${suffix}`;
+    const recent = `${clientLimitPrefix}claim:${suffix}`;
+    const legacy = `legacy:${suffix}`;
+    const secret = randomBytes(32).toString("base64url");
+    await db`INSERT INTO rate_limits (name, window_started, requests) VALUES
+      (${old}, clock_timestamp() - interval '1 day 1 minute', 1),
+      (${recent}, clock_timestamp() - interval '23 hours', 1),
+      (${legacy}, clock_timestamp() - interval '2 days', 1)`;
+    try {
+      vi.stubEnv("CRON_SECRET", secret);
+      const unauthorized = new Request("http://localhost:3000/api/internal/cleanup");
+      expect((await cleanup(unauthorized)).status).toBe(401);
+      expect(await db`SELECT name FROM rate_limits WHERE name = ${old}`).toHaveLength(1);
+      const request = new Request("http://localhost:3000/api/internal/cleanup", {
+        headers: { authorization: `Bearer ${secret}` },
+      });
+      expect((await cleanup(request)).status).toBe(204);
+      const rows = await db`SELECT name FROM rate_limits WHERE name IN ${db([old, recent, legacy])}`;
+      expect(rows.map((row) => row.name).sort()).toEqual([legacy, recent].sort());
+      expect((await cleanup(request)).status).toBe(204);
+    } finally {
+      await db`DELETE FROM rate_limits WHERE name IN ${db([old, recent, legacy])}`;
+      vi.unstubAllEnvs();
     }
   });
 });

@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { database } from "../../../../db/client";
 import { noStore, reply } from "../../../../lib/demo-api";
+import { clientLimitPrefix } from "../../../../lib/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -34,6 +35,11 @@ export async function GET(request: Request) {
         WHERE (status = 'consumed' AND claimed_at <= clock_timestamp() - interval '7 days')
            OR (status = 'revoked' AND revoked_at <= clock_timestamp() - interval '7 days')
            OR (status = 'expired' AND expires_at <= clock_timestamp() - interval '7 days')
+      `);
+      await tx.execute(sql`
+        DELETE FROM rate_limits
+        WHERE name LIKE ${`${clientLimitPrefix}%`}
+          AND window_started <= clock_timestamp() - interval '1 day'
       `);
     });
     return new Response(null, { status: 204, headers: noStore });

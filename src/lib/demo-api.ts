@@ -1,5 +1,4 @@
-import { sql } from "drizzle-orm";
-import { database } from "../db/client";
+import { consumeRateLimit } from "./rate-limit";
 
 export const noStore = { "Cache-Control": "no-store" };
 
@@ -73,16 +72,5 @@ export function decode(value: unknown, min: number, max: number): Buffer | null 
 }
 
 export async function consumeDemoLimit(name: "create" | "claim" | "revoke", limit: number) {
-  const permitted = await database().execute(sql`
-    INSERT INTO rate_limits (name, window_started, requests)
-    VALUES (${name}, date_trunc('minute', clock_timestamp()), 1)
-    ON CONFLICT (name) DO UPDATE SET
-      window_started = GREATEST(rate_limits.window_started, EXCLUDED.window_started),
-      requests = CASE WHEN EXCLUDED.window_started > rate_limits.window_started
-        THEN 1 ELSE rate_limits.requests + 1 END
-    WHERE EXCLUDED.window_started > rate_limits.window_started
-      OR rate_limits.requests < ${limit}
-    RETURNING name
-  `);
-  return permitted.length > 0;
+  return consumeRateLimit(name, limit);
 }
