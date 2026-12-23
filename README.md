@@ -93,6 +93,20 @@ npx playwright install --only-shell chromium
 npm run test:e2e
 ```
 
+## Check the production build locally
+
+With Chromium installed, run:
+
+```sh
+npm run build
+npm run test:production
+```
+
+Playwright starts the built app on `127.0.0.1:3316` without a working database.
+It checks page headers and fresh CSP nonces, fragment removal without a claim,
+and that the local demo flag cannot enable sharing in production. CI runs these
+checks after the build. They do not verify HTTPS enforcement or Vercel's CDN.
+
 ## Vercel
 
 The current landing page can be deployed as a Next.js project on Vercel Hobby
