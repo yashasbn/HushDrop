@@ -3,7 +3,8 @@
 This is the intended design. The local demo implements a sender, a recipient,
 browser encryption and gated creation, claim and revoke APIs, plus an
 authenticated cleanup endpoint. Production sharing is disabled by default;
-the landing page is deployed on Vercel with sharing off. An experimental
+the landing page is deployed on Vercel with sharing off. Setup for a Neon
+production database is prepared but not yet connected. An experimental
 production opt-in exists but has not been verified on Vercel. A cleanup
 schedule, encrypted labels and Teams integration are not implemented.
 
@@ -100,7 +101,14 @@ only after commit. Never use an unlocked read-then-update. Revoke competes for
 the same row; expiry is enforced even if cleanup has not run. The authenticated
 cleanup endpoint clears expired payloads and deletes terminal metadata seven
 days after claim, revocation or expiry. It runs only when invoked; scheduling
-is not enabled. WAL and backups may retain encrypted records beyond SQL cleanup.
+is not enabled. WAL and backups may retain encrypted records beyond SQL cleanup;
+on Neon, a zero history window minimizes this.
+
+The deployed app connects through Neon's pooler as a role that can only read
+and write rows in the two tables; the owner role runs migrations. Database
+connections to any non-loopback host require TLS with certificate and hostname
+verification, which the connection URL cannot downgrade. Vercel Functions run
+in Singapore, the same AWS region as the database.
 
 ### Page map and proposed API
 
@@ -150,7 +158,7 @@ pseudonymous metadata longer.
 | Spoofing: stolen link or revocation capability | Random separate capabilities, short expiry, explicit revoke; no recipient binding in MVP |
 | Tampering: modified payload or database state | Authenticated encryption; database constraints; restricted deployment and database roles |
 | Repudiation: ambiguous claim outcome | No claim receipts or identity logging; aggregate telemetry; operation failures are not proof of interception |
-| Information disclosure: SQL dumps, caches, logs, malicious scripts | Browser-only keys, ciphertext storage, no-store, no third-party scripts, minimized logs and strict CSP |
+| Information disclosure: SQL dumps, caches, logs, malicious scripts | Browser-only keys, ciphertext storage, verified database TLS, no-store, no third-party scripts, minimized logs and strict CSP |
 | Denial of service: flood, oversized bodies, early claims | Distributed limits, quotas and body caps; a full-link holder can still consume a drop |
 | Elevation of privilege: cross-origin requests, scheduler or deploy compromise | Same-origin checks, isolated environments, authenticated cron, least privilege and MFA |
 

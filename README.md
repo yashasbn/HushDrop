@@ -148,12 +148,70 @@ later merges to `main` to Production and creates previews for other branches.
 Keep sharing off until the deployment and outstanding security requirements
 are reviewed.
 
-### Database and cleanup (not needed for the landing page)
+### Production database (Neon)
 
-For the future vault, configure server-only, environment-specific PostgreSQL
-and rate-limiter credentials. Run migrations separately, not on every build or
-request. Isolate preview deployments from production data. Hobby
-[runs cron jobs no more than once a day](https://vercel.com/docs/schedules/cron-jobs/usage-and-pricing);
+The production database will be [Neon Free](https://neon.com/docs/introduction/plans)
+PostgreSQL in AWS Asia Pacific (Singapore). [`vercel.json`](./vercel.json) runs
+Vercel Functions in `sin1` (Singapore) next to it, because each claim makes
+several database round trips. Connecting the database does not enable sharing.
+
+Connections to any host other than `localhost`, `127.0.0.1` or `[::1]` always
+verify the server certificate and hostname, whatever the URL's `sslmode` says;
+migrations do the same. The app connects as `hushdrop_app`, which can only
+read and write rows in `secrets` and `rate_limits`. Only the owner role runs
+migrations.
+
+1. Create the project at [console.neon.tech](https://console.neon.tech), not
+   through the Vercel Marketplace, which also adds database URLs to Preview
+   deployments. Choose Postgres 17 and **AWS Asia Pacific (Singapore)**. The
+   region cannot be changed later.
+2. Under **Settings → Postgres**, set the
+   [history window](https://neon.com/docs/postgres/backup-restore/history-window)
+   to 0. Otherwise Neon keeps up to 6 hours of change history, including
+   ciphertext that claims and cleanup removed. A zero window also disables
+   instant restore: lost drops cannot be recovered, only recreated.
+3. Copy the **direct** (not pooled) connection string for `neondb_owner` and
+   change `sslmode=require` to `sslmode=verify-full&sslrootcert=system`. In
+   this checkout, paste it at the hidden prompt so it stays out of shell
+   history, then migrate and create the app role with `psql` 16 or later:
+
+   ```sh
+   read -rs OWNER_URL && export OWNER_URL
+   DATABASE_URL="$OWNER_URL" npm run db:migrate
+   psql "$OWNER_URL" -v ON_ERROR_STOP=1 -1 -f scripts/app-role.sql
+   unset OWNER_URL
+   ```
+
+   Run the same commands as the same role after future schema changes.
+   [`scripts/app-role.sql`](./scripts/app-role.sql) gives the role a random
+   password that nobody sees.
+4. In the Neon Console, under **Postgres database → Roles**, choose
+   **Reset password** for `hushdrop_app`, so Neon generates a password that
+   never appears in SQL. Copy the **pooled** connection string for
+   `hushdrop_app` (its host contains `-pooler`) and change `sslmode=require` to
+   `sslmode=verify-full`.
+5. In Vercel, under **Settings → Environment Variables**, add these for
+   **Production only**, marked **Sensitive**:
+   - `DATABASE_URL`: the pooled `hushdrop_app` URL from step 4.
+   - `CRON_SECRET`: the output of `openssl rand -hex 32`.
+
+   Leave `HUSHDROP_PRODUCTION_SHARING` and the other sharing settings unset,
+   then redeploy Production.
+6. Check that the deployment reaches the database, pasting the same secret at
+   the hidden prompt. Expect `204`:
+
+   ```sh
+   read -rs CRON_SECRET
+   printf 'Authorization: Bearer %s\n' "$CRON_SECRET" |
+     curl -sS -o /dev/null -w '%{http_code}\n' -H @- https://hushdrop-flame.vercel.app/api/internal/cleanup
+   unset CRON_SECRET
+   ```
+
+   Then rerun the deployed smoke tests: sharing must still be off.
+
+### Database cleanup
+
+Hobby [runs cron jobs no more than once a day](https://vercel.com/docs/schedules/cron-jobs/usage-and-pricing);
 claims enforce expiration independently of cleanup. No cron schedule is enabled.
 
 The authenticated `GET /api/internal/cleanup` endpoint clears expired ciphertext
