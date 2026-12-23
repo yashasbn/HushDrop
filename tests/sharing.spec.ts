@@ -94,6 +94,42 @@ test("updates a persistent copy status for repeated success and failure", async 
   }
 });
 
+test("allows keyboard selection of the revealed message if copying fails", async ({ page, context }) => {
+  await context.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async () => { throw new Error("Clipboard unavailable"); } },
+    });
+  });
+  const link = await create(page);
+  const recipient = await context.newPage();
+  await open(recipient, link);
+  await recipient.getByRole("button", { name: "Reveal" }).press("Enter");
+  await expect(recipient.getByRole("heading", { name: "Revealed once." })).toBeFocused();
+  const revealed = recipient.locator("pre");
+  await recipient.keyboard.press("Tab");
+  await expect(revealed).toBeFocused();
+  await expect(revealed).toHaveText(message);
+  await recipient.keyboard.press("Tab");
+  await recipient.keyboard.press("Enter");
+  await expect(recipient.getByRole("status")).toContainText("Select the text and copy it manually.");
+  await recipient.keyboard.press("Tab");
+  await expect(recipient.getByRole("button", { name: "Select message" })).toBeFocused();
+  await recipient.keyboard.press("Enter");
+  await expect(revealed).toBeFocused();
+  expect(await recipient.evaluate(() => window.getSelection()?.toString())).toBe(message);
+  await recipient.evaluate(() => {
+    const original = window.getSelection;
+    window.getSelection = () => null;
+    window.addEventListener("restore-selection", () => { window.getSelection = original; }, { once: true });
+  });
+  await recipient.getByRole("button", { name: "Select message" }).click();
+  await expect(recipient.getByRole("main").getByRole("alert")).toHaveText("Could not select the message. Select it manually.");
+  await recipient.evaluate(() => window.dispatchEvent(new Event("restore-selection")));
+  await recipient.getByRole("button", { name: "Select message" }).click();
+  await expect(recipient.getByRole("main").getByRole("alert")).toHaveCount(0);
+  expect(await recipient.evaluate(() => window.getSelection()?.toString())).toBe(message);
+});
+
 test("previews do not consume, and only an explicit reveal gets the message once", async ({ page, context }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   const link = await create(page);
