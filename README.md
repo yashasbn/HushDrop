@@ -64,6 +64,11 @@ npm run dev -- --hostname 127.0.0.1
 4. **Clear message** removes the displayed text, not copies or screenshots.
    Even if the connection drops after a claim, the message cannot be recovered.
 
+After creating, revealing, clearing, or revoking a link, keyboard focus moves
+to the new result or back to the message field when it remains in the sharing
+card. Loading and error states also provide status messages. A full
+accessibility review, including screen-reader testing, is still pending.
+
 The configured origin must exactly match the browser's local origin. Binding the development
 server to loopback is essential: the origin check alone does not authenticate
 non-browser clients. The [sender](./src/app/sender.tsx) encrypts locally and
