@@ -4,7 +4,7 @@ A browser-encrypted, one-time secret-sharing app in development. **Use fake
 credentials only. HushDrop is not approved for enterprise credentials.**
 
 The local demo supports browser encryption, expiring links, one-time reveal
-and sender revocation. Sharing is **off by default and disabled in production**.
+and sender revocation. Sharing is **off by default**, including in production.
 See the [architecture diagrams](./docs/architecture/README.md) and
 [product and security design](./docs/design.md) for details and what comes next.
 
@@ -96,9 +96,10 @@ npm run test:e2e
 ## Vercel
 
 The current landing page can be deployed as a Next.js project on Vercel Hobby
-for a personal, non-commercial demo. It needs no environment variables. Demo
-creation, claiming, and revocation are forcibly disabled in production,
-including Vercel builds. The sender and recipient pages use per-request CSP
+for a personal, non-commercial demo. The landing page needs no environment
+variables. Experimental production sharing is off by default; do not enable it
+until the deployment and outstanding security requirements are reviewed.
+The sender and recipient pages use per-request CSP
 nonces and `no-store`. Production responses include HSTS; verify the headers
 on the actual HTTPS deployment. No Vercel deployment has been verified yet.
 
@@ -120,13 +121,17 @@ manually. Cleanup also removes per-client rate-limit buckets whose last minute
 window started at least one day ago. Database backups and WAL may retain
 encrypted data and bucket metadata beyond cleanup.
 
-### Production rate-limiter foundation
+### Experimental production sharing
 
-A PostgreSQL per-client limiter is implemented and tested but is **not wired
-into the sharing APIs**. Production sharing remains disabled, and the local
-demo still uses its shared limits. Before enabling production, the APIs must
-call the limiter and fail closed on missing identity, configuration, or database
-errors; deployment and abuse controls must also be reviewed and verified.
+The sharing APIs use a PostgreSQL per-client limiter in production; the local
+demo still uses its shared limits. Production sharing requires the explicit
+server-only setting `HUSHDROP_PRODUCTION_SHARING=true`, a canonical HTTPS
+`HUSHDROP_PUBLIC_ORIGIN`, and `DATABASE_URL`, in addition to the limiter
+configuration below. Requests require the exact configured Origin. Missing
+configuration, client identity, or database access causes mutations to fail
+closed. The browser must use the configured origin: deployment aliases will
+not pass the origin check. This path is experimental and has **not** been
+verified on Vercel. Do not enable it for real credentials.
 
 The limiter is designed only for requests directly served by Vercel production,
 using its [`x-vercel-forwarded-for` header](https://vercel.com/docs/headers/request-headers).
@@ -145,7 +150,8 @@ changing IP addresses can evade a per-IP limit. The current proposed per-minute
 limits are 30 creates and 200 each for claims and revocations per IP; they
 require production load and abuse testing. An additional edge-level defense
 and database quota monitoring are needed because the limiter itself uses
-database resources. No automatic cleanup schedule is enabled.
+database resources. Invalid requests rejected before the limiter do not count
+toward its limits. No automatic cleanup schedule is enabled.
 
 ## Links and passphrases
 

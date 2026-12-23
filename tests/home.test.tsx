@@ -25,4 +25,23 @@ describe("local demo landing page", () => {
     vi.stubEnv("HUSHDROP_PUBLIC_ORIGIN", "http://localhost:3000");
     expect(renderToStaticMarkup(<Home />)).toContain("<textarea");
   });
+
+  it("only shows experimental production sharing when the full gate is configured", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("VERCEL_TARGET_ENV", "production");
+    vi.stubEnv("HUSHDROP_PUBLIC_ORIGIN", "https://example.test");
+    vi.stubEnv("DATABASE_URL", "postgresql://localhost/hushdrop");
+    vi.stubEnv("RATE_LIMIT_SECRET", Buffer.alloc(32, 1).toString("base64url"));
+    vi.stubEnv("HUSHDROP_PRODUCTION_SHARING", "");
+    expect(renderToStaticMarkup(<Home />)).not.toContain("<textarea");
+    vi.stubEnv("HUSHDROP_PRODUCTION_SHARING", "true");
+    const html = renderToStaticMarkup(<Home />);
+    expect(html).toContain("<textarea");
+    expect(html).toContain("EXPERIMENTAL SHARING");
+    expect(html).toContain("Use only fake credentials.");
+    vi.stubEnv("RATE_LIMIT_SECRET", "invalid");
+    expect(renderToStaticMarkup(<Home />)).not.toContain("<textarea");
+  });
 });

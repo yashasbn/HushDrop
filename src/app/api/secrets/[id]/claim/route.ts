@@ -1,13 +1,13 @@
 import { and, eq, sql } from "drizzle-orm";
 import { database } from "../../../../../db/client";
 import { secrets } from "../../../../../db/schema";
-import { checkDemoRequest, consumeDemoLimit, noStore, readBody, reply } from "../../../../../lib/demo-api";
+import { checkSharingRequest, consumeSharingLimit, noStore, readBody, reply } from "../../../../../lib/demo-api";
 
 export const runtime = "nodejs";
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const denied = checkDemoRequest(request);
-  if (denied) return denied;
+  const access = checkSharingRequest(request);
+  if ("response" in access) return access.response;
   const { id } = await params;
   if (!/^[A-Za-z0-9_-]{22}$/.test(id)) return reply("Secret unavailable", 404);
   try {
@@ -17,7 +17,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   }
 
   try {
-    if (!await consumeDemoLimit("claim", 200)) return reply("Please try again later", 429);
+    if (!await consumeSharingLimit(access.mode, request, "claim", 200)) return reply("Please try again later", 429);
     const result = await database().transaction(async (tx) => {
       const [row] = await tx.select().from(secrets).where(eq(secrets.id, id)).for("update");
       if (!row) return null;
@@ -42,7 +42,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!result) return reply("Secret unavailable", 404);
     return Response.json(result, { headers: noStore });
   } catch {
-    console.error("Demo secret claim failed");
+    console.error("Secret claim failed");
     return reply("Service unavailable", 503);
   }
 }

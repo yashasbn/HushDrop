@@ -107,7 +107,7 @@ export function Recipient({ id, enabled }: { id: string; enabled: boolean }) {
     }
   }
 
-  if (!enabled) return <p>Sharing is disabled outside the local demo.</p>;
+  if (!enabled) return <p>Sharing is currently disabled.</p>;
   if (result.state === "error") return <p ref={resultNotice} tabIndex={-1} role="alert">{result.reason} A failed reveal does not prove someone else opened it.</p>;
   if (result.state === "cleared") return <p ref={resultNotice} tabIndex={-1} role="status">Message cleared. This link cannot reveal it again.</p>;
   if (result.state === "revealed") {

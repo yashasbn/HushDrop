@@ -2,13 +2,13 @@ import { createHash } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { database } from "../../../../../db/client";
 import { secrets } from "../../../../../db/schema";
-import { checkDemoRequest, consumeDemoLimit, decode, isJson, noStore, readBody, reply } from "../../../../../lib/demo-api";
+import { checkSharingRequest, consumeSharingLimit, decode, isJson, noStore, readBody, reply } from "../../../../../lib/demo-api";
 
 export const runtime = "nodejs";
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const denied = checkDemoRequest(request);
-  if (denied) return denied;
+  const access = checkSharingRequest(request);
+  if ("response" in access) return access.response;
   const { id } = await params;
   if (!/^[A-Za-z0-9_-]{22}$/.test(id)) return reply("Secret unavailable", 404);
   if (!isJson(request)) return reply("Invalid request", 400);
@@ -29,7 +29,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const verifier = createHash("sha256").update(token).digest();
 
   try {
-    if (!await consumeDemoLimit("revoke", 200)) return reply("Please try again later", 429);
+    if (!await consumeSharingLimit(access.mode, request, "revoke", 200)) return reply("Please try again later", 429);
     const revoked = await database().transaction(async (tx) => {
       const [row] = await tx.select({ id: secrets.id }).from(secrets).where(eq(secrets.id, id)).for("update");
       if (!row) return false;
@@ -49,7 +49,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!revoked) return reply("Secret unavailable", 404);
     return new Response(null, { status: 204, headers: noStore });
   } catch {
-    console.error("Demo secret revocation failed");
+    console.error("Secret revocation failed");
     return reply("Service unavailable", 503);
   }
 }
