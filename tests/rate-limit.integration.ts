@@ -27,6 +27,8 @@ describe("Vercel per-client limiter foundation", () => {
   beforeAll(() => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("VERCEL_TARGET_ENV", "production");
     vi.stubEnv("RATE_LIMIT_SECRET", secret.toString("base64url"));
   });
 
@@ -93,6 +95,40 @@ describe("Vercel per-client limiter foundation", () => {
     const [row] = await db`SELECT requests FROM rate_limits WHERE name = ${name}`;
     expect(row.requests).toBe(200);
   });
+
+  it.each(["preview", "development", "", undefined] as const)(
+    "rejects Vercel environment %s before touching the database",
+    async (environment) => {
+      vi.stubEnv("VERCEL_ENV", environment);
+      vi.stubEnv("DATABASE_URL", "");
+      try {
+        for (const action of ["create", "claim", "revoke"] as const) {
+          await expect(consumeVercelClientLimit(request("192.0.2.1"), action))
+            .rejects.toThrow("Vercel client limiter requires a Vercel production runtime");
+        }
+      } finally {
+        vi.stubEnv("VERCEL_ENV", "production");
+        vi.stubEnv("DATABASE_URL", url);
+      }
+    },
+  );
+
+  it.each(["preview", "staging", "", undefined] as const)(
+    "rejects Vercel target environment %s before touching the database",
+    async (environment) => {
+      vi.stubEnv("VERCEL_TARGET_ENV", environment);
+      vi.stubEnv("DATABASE_URL", "");
+      try {
+        for (const action of ["create", "claim", "revoke"] as const) {
+          await expect(consumeVercelClientLimit(request("192.0.2.1"), action))
+            .rejects.toThrow("Vercel client limiter requires a Vercel production runtime");
+        }
+      } finally {
+        vi.stubEnv("VERCEL_TARGET_ENV", "production");
+        vi.stubEnv("DATABASE_URL", url);
+      }
+    },
+  );
 
   it("rejects untrusted environments, missing configuration, and invalid addresses", async () => {
     for (const ip of [undefined, "", "192.0.2.1, 192.0.2.2", "not-an-ip", "fe80::1%eth0"]) {

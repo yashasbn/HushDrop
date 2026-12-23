@@ -128,8 +128,14 @@ demo still uses its shared limits. Before enabling production, the APIs must
 call the limiter and fail closed on missing identity, configuration, or database
 errors; deployment and abuse controls must also be reviewed and verified.
 
-The limiter is designed only for requests directly served by Vercel, using its
-[`x-vercel-forwarded-for` header](https://vercel.com/docs/headers/request-headers).
+The limiter is designed only for requests directly served by Vercel production,
+using its [`x-vercel-forwarded-for` header](https://vercel.com/docs/headers/request-headers).
+It requires `NODE_ENV=production`, `VERCEL=1`, `VERCEL_ENV=production`, and
+`VERCEL_TARGET_ENV=production`; preview, development, custom, and missing
+environment values are rejected. Enable access to
+[Vercel system environment variables](https://vercel.com/docs/environment-variables/system-environment-variables)
+for a future deployment. This check does not replace separate databases and
+credentials for each environment.
 It requires a separate server-only `RATE_LIMIT_SECRET`: 32 random bytes encoded
 as unpadded base64url, unique per environment. It stores a keyed pseudonym
 instead of the IP address. Key rotation resets existing limits; old buckets
