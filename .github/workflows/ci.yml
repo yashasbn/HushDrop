@@ -24,8 +24,6 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
-    env:
-      DATABASE_URL: postgres://hushdrop:local-development-only@localhost:5432/hushdrop
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -37,9 +35,13 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run db:migrate
+        env: &test_database
+          DATABASE_URL: postgres://hushdrop:local-development-only@localhost:5432/hushdrop
       - run: npm run test:db
+        env: *test_database
       - run: npx playwright install --with-deps --only-shell chromium
       - run: npm run test:e2e
+        env: *test_database
       - run: npm audit --omit=dev
       - run: npm run build
       - run: npm run test:production
