@@ -36,7 +36,10 @@ function canonicalIp(ip: string | null): string {
 }
 
 export async function consumeVercelClientLimit(request: Request, action: Action) {
-  if (process.env.NODE_ENV !== "production" || process.env.VERCEL !== "1") {
+  if (
+    process.env.NODE_ENV !== "production" || process.env.VERCEL !== "1" ||
+    process.env.VERCEL_ENV !== "production" || process.env.VERCEL_TARGET_ENV !== "production"
+  ) {
     throw new Error("Vercel client limiter requires a Vercel production runtime");
   }
   const encoded = process.env.RATE_LIMIT_SECRET;

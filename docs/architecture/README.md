@@ -55,7 +55,10 @@ flowchart LR
   Their PostgreSQL rate-limit buckets are shared across clients, not
   production-grade per-client limits.
 - A separate per-client limiter foundation exists for a future Vercel
-  deployment. It is not connected to the mutation APIs or verified on Vercel.
+  production deployment. It rejects preview, development and custom
+  environments but is not connected to the mutation APIs or verified on
+  Vercel. Separate databases and credentials are still needed for environment
+  isolation.
 
 ## Create and reveal
 

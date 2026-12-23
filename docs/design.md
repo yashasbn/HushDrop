@@ -124,8 +124,11 @@ using that endpoint. These are not a substitute for production limits.
 A separate PostgreSQL per-client limiter foundation uses the Vercel-provided
 client IP, a server-only keyed pseudonym, and atomic per-action minute buckets.
 It is not connected to the mutation APIs and has not been verified on Vercel.
-Only Vercel-hosted production runtimes may use its forwarded header; self-hosted
-or additional proxy deployments need a separately verified trust boundary.
+Only Vercel-hosted production runtimes with `VERCEL_ENV=production` and
+`VERCEL_TARGET_ENV=production` may use its forwarded header; preview,
+development and custom environments are rejected. Separate databases and
+credentials are still required for environment isolation.
+Self-hosted or additional proxy deployments need a separately verified trust boundary.
 Missing configuration, missing or malformed identity, and database failures
 must prevent the operation. Shared IPs share a limit, and clients can change
 addresses. Proposed limits are 30 creates and 200 claims or revocations per
