@@ -123,8 +123,8 @@ export function Sender() {
         aria-describedby="size"
         aria-invalid={tooLarge}
       />
-      <p id="size" role={tooLarge ? "alert" : undefined}>
-        {tooLarge && "Message too large. "}{bytes} / {MAX_PLAINTEXT_BYTES} UTF-8 bytes
+      <p id="size" className={tooLarge ? "size-error" : undefined}>
+        <span role="alert">{tooLarge ? "Message too large. " : ""}</span>{bytes} / {MAX_PLAINTEXT_BYTES} UTF-8 bytes
       </p>
       <label htmlFor="expiry">Expires in</label>
       <select
