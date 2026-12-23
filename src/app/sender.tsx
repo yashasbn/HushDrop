@@ -51,7 +51,7 @@ export function Sender() {
       setDrop(created);
       setMessage("");
     } catch {
-      setError("Could not create a link. Check the demo server and try again.");
+      setError("Could not create a link. Check the server and try again.");
     } finally {
       setBusy(false);
     }

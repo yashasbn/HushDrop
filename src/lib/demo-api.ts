@@ -1,4 +1,4 @@
-import { consumeRateLimit } from "./rate-limit";
+import { consumeRateLimit, consumeVercelClientLimit, rateLimitSecret, vercelProductionRuntime } from "./rate-limit";
 
 export const noStore = { "Cache-Control": "no-store" };
 
@@ -25,15 +25,46 @@ function localOrigin() {
   }
 }
 
+function productionOrigin() {
+  const value = process.env.HUSHDROP_PUBLIC_ORIGIN;
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (
+      url.origin !== value || url.protocol !== "https:" ||
+      ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
+    ) return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
+export function sharingMode(): "demo" | "production" | null {
+  if (process.env.NODE_ENV !== "production") return demoAvailable() ? "demo" : null;
+  return process.env.HUSHDROP_PRODUCTION_SHARING === "true" &&
+    vercelProductionRuntime() && !!productionOrigin() &&
+    !!process.env.DATABASE_URL && !!rateLimitSecret() ? "production" : null;
+}
+
 export function demoAvailable() {
   return demoEnabled() && !!localOrigin() && !!process.env.DATABASE_URL;
 }
 
-export function checkDemoRequest(request: Request): Response | null {
-  if (!demoEnabled()) return reply("Demo API is disabled", 503);
+export function checkSharingRequest(request: Request):
+  { mode: "demo" | "production" } | { response: Response } {
+  if (process.env.NODE_ENV === "production") {
+    if (sharingMode() !== "production") {
+      if (process.env.HUSHDROP_PRODUCTION_SHARING === "true") console.error("Production sharing is not configured correctly");
+      return { response: reply("Sharing is disabled or not configured", 503) };
+    }
+    if (request.headers.get("origin") !== productionOrigin()) return { response: reply("Request not allowed", 403) };
+    return { mode: "production" };
+  }
+  if (!demoEnabled()) return { response: reply("Demo API is disabled", 503) };
   const origin = localOrigin();
-  if (!origin || request.headers.get("origin") !== origin) return reply("Request not allowed", 403);
-  return null;
+  if (!origin || request.headers.get("origin") !== origin) return { response: reply("Request not allowed", 403) };
+  return { mode: "demo" };
 }
 
 export function isJson(request: Request) {
@@ -71,6 +102,8 @@ export function decode(value: unknown, min: number, max: number): Buffer | null 
   return bytes;
 }
 
-export async function consumeDemoLimit(name: "create" | "claim" | "revoke", limit: number) {
-  return consumeRateLimit(name, limit);
+export async function consumeSharingLimit(
+  mode: "demo" | "production", request: Request, name: "create" | "claim" | "revoke", limit: number,
+) {
+  return mode === "production" ? consumeVercelClientLimit(request, name) : consumeRateLimit(name, limit);
 }

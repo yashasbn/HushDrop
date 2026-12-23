@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { database } from "../../../db/client";
 import { secrets } from "../../../db/schema";
 import { MAX_PLAINTEXT_BYTES, SECRET_TTLS } from "../../../lib/crypto";
-import { checkDemoRequest, consumeDemoLimit, decode, isJson, noStore, readBody, reply } from "../../../lib/demo-api";
+import { checkSharingRequest, consumeSharingLimit, decode, isJson, noStore, readBody, reply } from "../../../lib/demo-api";
 
 export const runtime = "nodejs";
 const MAX_BODY_BYTES = 16 * 1024;
@@ -26,8 +26,8 @@ function parsePayload(value: unknown) {
 }
 
 export async function POST(request: Request) {
-  const denied = checkDemoRequest(request);
-  if (denied) return denied;
+  const access = checkSharingRequest(request);
+  if ("response" in access) return access.response;
   if (!isJson(request)) return reply("Invalid request", 400);
   let data: unknown;
   try {
@@ -42,7 +42,7 @@ export async function POST(request: Request) {
 
   try {
     const db = database();
-    if (!await consumeDemoLimit("create", MAX_CREATES_PER_MINUTE)) return reply("Please try again later", 429);
+    if (!await consumeSharingLimit(access.mode, request, "create", MAX_CREATES_PER_MINUTE)) return reply("Please try again later", 429);
 
     for (let attempt = 0; attempt < 3; attempt++) {
       const id = randomBytes(16).toString("base64url");
@@ -56,9 +56,9 @@ export async function POST(request: Request) {
       }).onConflictDoNothing({ target: secrets.id }).returning({ id: secrets.id, expiresAt: secrets.expiresAt });
       if (inserted.length) return Response.json(inserted[0], { status: 201, headers: noStore });
     }
-    console.error("Could not allocate a unique demo secret identifier");
+    console.error("Could not allocate a unique secret identifier");
   } catch {
-    console.error("Demo secret creation failed");
+    console.error("Secret creation failed");
   }
   return reply("Service unavailable", 503);
 }

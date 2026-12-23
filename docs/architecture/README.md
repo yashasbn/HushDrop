@@ -1,8 +1,9 @@
 # HushDrop architecture
 
-This describes the implemented **local demo**, not a production deployment.
-Sharing is disabled in production. Use fake credentials only; HushDrop is not
-approved for enterprise credentials.
+This describes the implemented **local demo**, not a verified production
+deployment. Production sharing is off by default; an experimental opt-in is
+implemented. Use fake credentials only; HushDrop is not approved for enterprise
+credentials.
 
 ## Components and trust boundaries
 
@@ -54,11 +55,10 @@ flowchart LR
 - Demo mutations require an explicit opt-in and a matching local origin.
   Their PostgreSQL rate-limit buckets are shared across clients, not
   production-grade per-client limits.
-- A separate per-client limiter foundation exists for a future Vercel
-  production deployment. It rejects preview, development and custom
-  environments but is not connected to the mutation APIs or verified on
-  Vercel. Separate databases and credentials are still needed for environment
-  isolation.
+- The production mutation APIs use a separate per-client limiter, gated by an
+  explicit opt-in and HTTPS origin. It rejects preview, development and custom
+  environments but is not verified on Vercel. Separate databases and
+  credentials are still needed for environment isolation.
 
 ## Create and reveal
 
@@ -120,6 +120,6 @@ run automatically.
 
 ## Planned, not deployed
 
-A cleanup schedule, rate-limiter integration and production verification,
-and a Vercel deployment remain to be implemented or verified. See the
+A cleanup schedule, production verification and a Vercel deployment remain
+to be implemented or verified. See the
 [product and security design](../design.md) for requirements and trust limits.

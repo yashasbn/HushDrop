@@ -8,6 +8,18 @@ type Action = "create" | "claim" | "revoke";
 export const clientLimitPrefix = "vercel-client:";
 const clientLimits: Record<Action, number> = { create: 30, claim: 200, revoke: 200 };
 
+export function vercelProductionRuntime() {
+  return process.env.NODE_ENV === "production" && process.env.VERCEL === "1" &&
+    process.env.VERCEL_ENV === "production" && process.env.VERCEL_TARGET_ENV === "production";
+}
+
+export function rateLimitSecret() {
+  const encoded = process.env.RATE_LIMIT_SECRET;
+  if (!encoded || !/^[A-Za-z0-9_-]{43}$/.test(encoded)) return null;
+  const secret = Buffer.from(encoded, "base64url");
+  return secret.length === 32 && secret.toString("base64url") === encoded ? secret : null;
+}
+
 export async function consumeRateLimit(name: string, limit: number) {
   const permitted = await database().execute(sql`
     INSERT INTO rate_limits (name, window_started, requests)
@@ -36,18 +48,11 @@ function canonicalIp(ip: string | null): string {
 }
 
 export async function consumeVercelClientLimit(request: Request, action: Action) {
-  if (
-    process.env.NODE_ENV !== "production" || process.env.VERCEL !== "1" ||
-    process.env.VERCEL_ENV !== "production" || process.env.VERCEL_TARGET_ENV !== "production"
-  ) {
+  if (!vercelProductionRuntime()) {
     throw new Error("Vercel client limiter requires a Vercel production runtime");
   }
-  const encoded = process.env.RATE_LIMIT_SECRET;
-  if (!encoded || !/^[A-Za-z0-9_-]{43}$/.test(encoded)) {
-    throw new Error("Rate limiter is not configured correctly");
-  }
-  const secret = Buffer.from(encoded, "base64url");
-  if (secret.length !== 32 || secret.toString("base64url") !== encoded) {
+  const secret = rateLimitSecret();
+  if (!secret) {
     throw new Error("Rate limiter is not configured correctly");
   }
   const ip = canonicalIp(request.headers.get("x-vercel-forwarded-for"));

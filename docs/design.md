@@ -1,8 +1,9 @@
 # HushDrop product and security design
 
 This is the intended design. The local demo implements a sender, a recipient,
-browser encryption and locally gated creation, claim and revoke APIs, plus an
-authenticated cleanup endpoint. Sharing is disabled in production. A cleanup
+browser encryption and gated creation, claim and revoke APIs, plus an
+authenticated cleanup endpoint. Production sharing is disabled by default;
+an experimental opt-in exists but has not been verified on Vercel. A cleanup
 schedule, encrypted labels and Teams integration are not implemented.
 
 ## Product requirements
@@ -104,11 +105,11 @@ is not enabled. WAL and backups may retain encrypted records beyond SQL cleanup.
 
 | Route | Behavior |
 |---|---|
-| `/` | Sender UI in the local demo, otherwise an introduction |
-| `GET/HEAD /s/:id` | Generic landing page without a database lookup; only the local demo offers Reveal |
-| `POST /api/secrets` | Local demo only: strict JSON `ciphertext`, `iv`, `version`, `ttlSeconds`, `revokeVerifier`; `201` with `id`, `expiresAt` |
-| `POST /api/secrets/:id/claim` | Local demo only: no key or plaintext; `200` with `ciphertext`, `iv`, `version` only once |
-| `POST /api/secrets/:id/revoke` | Local demo only: JSON `revokeToken`; `204` on success |
+| `/` | Sender UI when sharing is configured, otherwise an introduction |
+| `GET/HEAD /s/:id` | Generic landing page without a database lookup; Reveal is offered only when sharing is configured |
+| `POST /api/secrets` | Gated: strict JSON `ciphertext`, `iv`, `version`, `ttlSeconds`, `revokeVerifier`; `201` with `id`, `expiresAt` |
+| `POST /api/secrets/:id/claim` | Gated: no key or plaintext; `200` with `ciphertext`, `iv`, `version` only once |
+| `POST /api/secrets/:id/revoke` | Gated: JSON `revokeToken`; `204` on success |
 | `GET /api/internal/cleanup` | Explicitly invoked cleanup, authenticated with server-side `CRON_SECRET`; no scheduler enabled |
 
 Omit a public status endpoint until there is a concrete need; it can leak
@@ -121,9 +122,11 @@ creation attempts and 200 claim or revoke attempts per endpoint per minute.
 They store no IP addresses; a shared bucket allows one user to prevent others
 using that endpoint. These are not a substitute for production limits.
 
-A separate PostgreSQL per-client limiter foundation uses the Vercel-provided
-client IP, a server-only keyed pseudonym, and atomic per-action minute buckets.
-It is not connected to the mutation APIs and has not been verified on Vercel.
+A separate PostgreSQL per-client limiter uses the Vercel-provided client IP,
+a server-only keyed pseudonym, and atomic per-action minute buckets.
+The production mutation APIs use it, but have not been verified on Vercel.
+Production requires `HUSHDROP_PRODUCTION_SHARING=true`, a configured HTTPS
+`HUSHDROP_PUBLIC_ORIGIN`, and a matching request Origin; it is off by default.
 Only Vercel-hosted production runtimes with `VERCEL_ENV=production` and
 `VERCEL_TARGET_ENV=production` may use its forwarded header; preview,
 development and custom environments are rejected. Separate databases and
@@ -133,7 +136,8 @@ Missing configuration, missing or malformed identity, and database failures
 must prevent the operation. Shared IPs share a limit, and clients can change
 addresses. Proposed limits are 30 creates and 200 claims or revocations per
 minute per IP. They are not a substitute for edge protection against traffic
-or database resource exhaustion. The manually invoked cleanup removes client
+or database resource exhaustion. Requests rejected before the limiter do not
+count toward its limits. The manually invoked cleanup removes client
 buckets whose last minute window started at least one day ago; without cleanup
 they persist, including after key rotation. Backups and WAL can retain
 pseudonymous metadata longer.
@@ -171,7 +175,7 @@ origin and check hosting request logging and CDN behavior separately.
 | 1. Foundation | Build, lint, typecheck, unit test, apply the migration to PostgreSQL 17, and test lifecycle and uniqueness constraints in CI |
 | 2. Create | Browser protocol, client link assembly and local-only endpoint implemented; round-trip empty, multiline, Unicode and 10 KiB; check fresh key/IV, authenticated rejection, and no plaintext/key in captured requests |
 | 3. Claim/revoke | Local demo APIs and PostgreSQL tests for concurrent claims, replay, expiry and revoke races; Chromium checks previews and lost claim responses |
-| 4. Sharing/hardening | Local sender and recipient UI, 320 px browser checks, page headers and authenticated cleanup implemented. Pending: scheduling, Teams support verification, accessibility review, production rate limits and deployed privacy checks |
+| 4. Sharing/hardening | Sender and recipient UI, 320 px browser checks, page headers, authenticated cleanup and experimental production rate limits implemented. Pending: scheduling, Teams support verification, accessibility review, production load and deployed privacy checks |
 | 5. Release review | After 4: dependency and secret scanning, security and privacy review, load tests and deployed smoke tests; fake-credential demo only until reviewed |
 
 CI checks runtime dependency advisories. The full audit also covers development

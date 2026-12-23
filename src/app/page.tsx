@@ -1,4 +1,4 @@
-import { demoAvailable } from "../lib/demo-api";
+import { sharingMode } from "../lib/demo-api";
 import { DemoCard } from "./demo-card";
 import { Sender } from "./sender";
 
@@ -24,29 +24,30 @@ const principles = [
 ];
 
 export default function Home() {
-  const demo = demoAvailable();
+  const mode = sharingMode();
   return (
     <main>
-      <section className={demo ? "hero sharing" : "hero"} aria-labelledby="hero-title">
+      <section className={mode ? "hero sharing" : "hero"} aria-labelledby="hero-title">
         <div className="hero-copy">
           <p className="eyebrow"><span aria-hidden="true" /> A quieter way to share</p>
           <h1 id="hero-title">Some things are better <em>left unsaid.</em></h1>
           <p className="intro">
-            {demo
+            {mode
               ? "Make a one-time link instead of leaving a message in chat. Anyone with the full link can reveal it first."
               : "HushDrop is being built for sharing a secret through a short-lived, one-time link instead of leaving it in a chat history."}
           </p>
           <div className="notice" role="note">
             <strong>Not ready for secrets.</strong>
             <span>
-              Use only fake credentials. {demo
+              Use only fake credentials. {mode === "demo"
                 ? "This local demo works only on this device."
-                : "Sharing is disabled outside the local demo."}
+                : mode === "production" ? "This deployment is experimental."
+                : "Sharing is currently disabled."}
             </span>
           </div>
         </div>
-        {demo ? (
-          <DemoCard title="LOCAL DEMO">
+        {mode ? (
+          <DemoCard title={mode === "demo" ? "LOCAL DEMO" : "EXPERIMENTAL SHARING"}>
             <Sender />
           </DemoCard>
         ) : (
