@@ -3,7 +3,8 @@
 This is the intended design. The local demo implements a sender, a recipient,
 browser encryption and gated creation, claim and revoke APIs, plus an
 authenticated cleanup endpoint. Production sharing is disabled by default;
-an experimental opt-in exists but has not been verified on Vercel. A cleanup
+the landing page is deployed on Vercel with sharing off. An experimental
+production opt-in exists but has not been verified on Vercel. A cleanup
 schedule, encrypted labels and Teams integration are not implemented.
 
 ## Product requirements
@@ -165,8 +166,9 @@ Foundation headers deny framing, MIME sniffing and referrer disclosure. The
 CSP for both dynamically rendered pages. Scripts require a nonce or a trusted
 loader. Only development permits eval and inline styles for Next.js tooling.
 Both pages and the demo API responses use `no-store`. Production emits HSTS.
-Before enabling sharing remotely, verify these headers on the deployed HTTPS
-origin and check hosting request logging and CDN behavior separately.
+The production smoke tests verified these headers, fresh nonces and Vercel
+cache misses on the deployed landing page with sharing off. Before enabling
+sharing remotely, rerun them and review hosting request logging separately.
 
 ## Delivery and test matrix
 

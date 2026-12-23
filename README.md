@@ -105,7 +105,8 @@ npm run test:production
 Playwright starts the built app on `127.0.0.1:3316` without a working database.
 It checks page headers and fresh CSP nonces, fragment removal without a claim,
 and that the local demo flag cannot enable sharing in production. CI runs these
-checks after the build. They do not verify HTTPS enforcement or Vercel's CDN.
+checks after the build. They do not verify HTTPS enforcement or Vercel's CDN;
+[run them against the deployment](#first-deployment-landing-page-only) for that.
 
 ## Vercel
 
@@ -114,7 +115,7 @@ checks after the build. They do not verify HTTPS enforcement or Vercel's CDN.
 Use [Vercel Hobby](https://vercel.com/docs/plans/hobby) only for a personal,
 non-commercial demo within its usage limits. **The first deployment of a new
 project [uses Production settings](https://vercel.com/docs/deployments/environments#first-deployment),
-even from a feature branch.** No live Vercel deployment has been verified yet.
+even from a feature branch.**
 
 1. After CI passes and the PR is merged, [import the GitHub repository](https://vercel.com/new)
    from `main`. Use the repository root, the Next.js preset and the default
@@ -123,14 +124,24 @@ even from a feature branch.** No live Vercel deployment has been verified yet.
 2. Leave all HushDrop settings unset in Production and Preview. Check for
    inherited variables too. Do not connect a database, add a cron job, or run
    migrations. CI builds the app without `DATABASE_URL`.
-3. Open the production HTTPS URL. Confirm the home page says **Sharing disabled**
-   and has no message field. Open `/s/AAAAAAAAAAAAAAAAAAAAAA#k=fake` on the same
-   site. The fragment should disappear, with no **Reveal** button or claim
-   request. Use only the dummy URL for this check.
-4. In browser developer tools, check both document responses for `no-store`,
-   `Referrer-Policy: no-referrer`, HSTS and a CSP with a fresh script nonce on
-   reload. Check that the CDN does not serve a cached page. If the controls
-   appear or headers are missing, stop and review the deployment settings.
+3. With sharing still off, run the production smoke tests against the HTTPS
+   origin, without a trailing slash:
+
+   ```sh
+   HUSHDROP_SMOKE_URL=https://<project>.vercel.app npm run test:production
+   ```
+
+   They check both pages for `no-store`, no CDN cache hit, HSTS,
+   `Referrer-Policy: no-referrer` and a fresh CSP nonce on every request. They
+   confirm the home page says **Sharing disabled** with no message field, that
+   `/s/AAAAAAAAAAAAAAAAAAAAAA#k=…` loses its fragment with no **Reveal** button
+   or claim request, and that the sharing APIs return `503`. Use them only
+   while sharing is off. If a check fails, stop and review the deployment
+   settings.
+
+The landing page is live at <https://hushdrop-flame.vercel.app> with sharing
+off. On 23 December 2026 these checks passed there for commit `6dfd47e`, and
+HTTP redirected to HTTPS. Vercel request logging has not been reviewed.
 
 [Git integration](https://vercel.com/docs/git/vercel-for-github) normally deploys
 later merges to `main` to Production and creates previews for other branches.
