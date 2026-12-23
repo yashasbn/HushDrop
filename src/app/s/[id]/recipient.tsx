@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { decryptSecret, isSecretKey } from "../../../lib/crypto";
-import { CopyButton } from "../../demo-card";
+import { CopyButton, shouldFocusResult } from "../../demo-card";
 
 type Reveal =
   | { state: "ready" | "claiming" | "cleared" }
@@ -12,6 +12,23 @@ type Reveal =
 export function Recipient({ id, enabled }: { id: string; enabled: boolean }) {
   const key = useRef<string | null>(null);
   const [result, setResult] = useState<Reveal>({ state: "ready" });
+  const resultHeading = useRef<HTMLHeadingElement>(null);
+  const resultNotice = useRef<HTMLParagraphElement>(null);
+  const revealButton = useRef<HTMLButtonElement>(null);
+  const focusAfterResult = useRef(false);
+
+  useEffect(() => {
+    if (!focusAfterResult.current) return;
+    focusAfterResult.current = false;
+    if (result.state === "ready") revealButton.current?.focus();
+    if (result.state === "revealed") resultHeading.current?.focus();
+    if (result.state === "error" || result.state === "cleared") resultNotice.current?.focus();
+  }, [result.state]);
+
+  function finish(next: Reveal) {
+    focusAfterResult.current = shouldFocusResult(revealButton.current ?? resultHeading.current);
+    setResult(next);
+  }
 
   useEffect(() => {
     function takeFragment() {
@@ -23,6 +40,8 @@ export function Recipient({ id, enabled }: { id: string; enabled: boolean }) {
     }
     takeFragment();
     function reopen() {
+      const previousResult = resultNotice.current ?? resultHeading.current;
+      if (previousResult) focusAfterResult.current = shouldFocusResult(previousResult);
       key.current = null;
       takeFragment();
       setResult((current) => current.state === "claiming" ? current : { state: "ready" });
@@ -35,11 +54,11 @@ export function Recipient({ id, enabled }: { id: string; enabled: boolean }) {
     const secretKey = key.current;
     if (result.state !== "ready") return;
     if (!secretKey || !/^[A-Za-z0-9_-]{22}$/.test(id)) {
-      setResult({ state: "error", reason: "Incomplete or invalid link. Open the full original link to try again." });
+      finish({ state: "error", reason: "Incomplete or invalid link. Open the full original link to try again." });
       return;
     }
     if (!window.crypto.subtle) {
-      setResult({ state: "error", reason: "This browser cannot decrypt the message. The link was not claimed." });
+      finish({ state: "error", reason: "This browser cannot decrypt the message. The link was not claimed." });
       return;
     }
     key.current = null;
@@ -51,7 +70,7 @@ export function Recipient({ id, enabled }: { id: string; enabled: boolean }) {
         redirect: "error",
       });
       if (response.status === 404) {
-        setResult({ state: "error", reason: "Link unavailable. It may have expired, been revoked or already been opened." });
+        finish({ state: "error", reason: "Link unavailable. It may have expired, been revoked or already been opened." });
         return;
       }
       if (response.status !== 200) throw new Error("Claim failed");
@@ -63,9 +82,9 @@ export function Recipient({ id, enabled }: { id: string; enabled: boolean }) {
         !("iv" in data) || typeof data.iv !== "string"
       ) throw new Error("Invalid claim response");
       const message = await decryptSecret(data.ciphertext, data.iv, secretKey);
-      setResult({ state: "revealed", message });
+      finish({ state: "revealed", message });
     } catch {
-      setResult({
+      finish({
         state: "error",
         reason: "Could not reveal the message. If it was claimed, retrying cannot recover it. Ask the sender for a new link.",
       });
@@ -73,15 +92,15 @@ export function Recipient({ id, enabled }: { id: string; enabled: boolean }) {
   }
 
   if (!enabled) return <p>Sharing is disabled outside the local demo.</p>;
-  if (result.state === "error") return <p role="alert">{result.reason} A failed reveal does not prove someone else opened it.</p>;
-  if (result.state === "cleared") return <p role="status">Message cleared. This link cannot reveal it again.</p>;
+  if (result.state === "error") return <p ref={resultNotice} tabIndex={-1} role="alert">{result.reason} A failed reveal does not prove someone else opened it.</p>;
+  if (result.state === "cleared") return <p ref={resultNotice} tabIndex={-1} role="status">Message cleared. This link cannot reveal it again.</p>;
   if (result.state === "revealed") {
     return (
       <>
-        <h2><span role="status">Revealed once.</span></h2>
+        <h2 ref={resultHeading} tabIndex={-1}>Revealed once.</h2>
         <pre dir="auto" tabIndex={0}>{result.message}</pre>
         <CopyButton value={result.message} label="Copy message" />
-        <button type="button" onClick={() => setResult({ state: "cleared" })}>Clear message</button>
+        <button type="button" onClick={() => finish({ state: "cleared" })}>Clear message</button>
       </>
     );
   }
@@ -90,9 +109,10 @@ export function Recipient({ id, enabled }: { id: string; enabled: boolean }) {
       <h2>Ready to open it?</h2>
       <p>Loading this page does not open the message. Reveal it only when you can read it now.</p>
       <p>Once claimed, it cannot be recovered, even if the connection drops.</p>
-      <button className="primary" type="button" disabled={result.state === "claiming"} onClick={reveal}>
+      <button ref={revealButton} className="primary" type="button" disabled={result.state === "claiming"} onClick={reveal}>
         {result.state === "claiming" ? "Revealing..." : "Reveal"}
       </button>
+      {result.state === "claiming" && <p role="status">Revealing message...</p>}
     </>
   );
 }

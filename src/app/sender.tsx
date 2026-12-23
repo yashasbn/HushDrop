@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createSecret } from "../lib/create-secret";
 import { MAX_PLAINTEXT_BYTES, SECRET_TTLS, type SecretTtl } from "../lib/crypto";
-import { CopyButton } from "./demo-card";
+import { CopyButton, shouldFocusResult } from "./demo-card";
 
 const ttlLabels: Record<SecretTtl, string> = {
   300: "5 minutes",
@@ -22,8 +22,22 @@ export function Sender() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const readyHeading = useRef<HTMLHeadingElement>(null);
+  const messageInput = useRef<HTMLTextAreaElement>(null);
+  const errorNotice = useRef<HTMLParagraphElement>(null);
+  const focusAfterTransition = useRef(false);
   const bytes = new TextEncoder().encode(message).length;
   const tooLarge = bytes > MAX_PLAINTEXT_BYTES;
+
+  useEffect(() => {
+    if (!focusAfterTransition.current) return;
+    focusAfterTransition.current = false;
+    (drop ? readyHeading.current : messageInput.current)?.focus();
+  }, [drop]);
+
+  useEffect(() => {
+    if (error && document.activeElement === document.body) errorNotice.current?.focus();
+  }, [error]);
 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -32,7 +46,9 @@ export function Sender() {
     setError("");
     setNotice("");
     try {
-      setDrop(await createSecret(message, ttl));
+      const created = await createSecret(message, ttl);
+      focusAfterTransition.current = shouldFocusResult(messageInput.current);
+      setDrop(created);
       setMessage("");
     } catch {
       setError("Could not create a link. Check the demo server and try again.");
@@ -60,6 +76,7 @@ export function Sender() {
       } else {
         throw new Error("Revocation failed");
       }
+      focusAfterTransition.current = shouldFocusResult(readyHeading.current);
       setDrop(null);
     } catch {
       setError("Could not confirm revocation. Keep this page open and try again.");
@@ -71,7 +88,7 @@ export function Sender() {
   if (drop) {
     return (
       <>
-        <h2><span role="status">Your link is ready.</span></h2>
+        <h2 ref={readyHeading} tabIndex={-1}>Your link is ready.</h2>
         <label htmlFor="link">One-time link</label>
         <input id="link" readOnly value={drop.shareUrl} autoComplete="off" onFocus={(event) => event.target.select()} />
         <p>Expires <time dateTime={drop.expiresAt}>{new Date(drop.expiresAt).toLocaleString()}</time>.</p>
@@ -79,9 +96,10 @@ export function Sender() {
         <p>Keep this tab open to revoke the link. Starting over or leaving this page removes that option.</p>
         <div className="actions">
           <button type="button" disabled={busy} onClick={revoke}>{busy ? "Revoking..." : "Revoke link"}</button>
-          <button type="button" disabled={busy} onClick={() => { setDrop(null); setError(""); }}>Start over</button>
+          <button type="button" disabled={busy} onClick={() => { focusAfterTransition.current = true; setDrop(null); setError(""); }}>Start over</button>
         </div>
-        {error && <p role="alert">{error}</p>}
+        {busy && <p role="status">Revoking link...</p>}
+        {error && <p ref={errorNotice} tabIndex={-1} role="alert">{error}</p>}
       </>
     );
   }
@@ -92,6 +110,7 @@ export function Sender() {
       <label htmlFor="message">Your message</label>
       <textarea
         id="message"
+        ref={messageInput}
         rows={5}
         placeholder="Type a test message..."
         autoComplete="off"
@@ -119,7 +138,8 @@ export function Sender() {
       <button className="primary" disabled={busy || !bytes || tooLarge} type="submit">
         {busy ? "Encrypting..." : "Create link"}
       </button>
-      {error && <p role="alert">{error}</p>}
+      {busy && <p role="status">Creating link...</p>}
+      {error && <p ref={errorNotice} tabIndex={-1} role="alert">{error}</p>}
     </form>
   );
 }

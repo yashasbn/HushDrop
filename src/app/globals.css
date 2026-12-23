@@ -52,13 +52,13 @@ h1 em { color: #4a7656; font-weight: 400; }
 .card-body p { color: #50625b; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
 .card-body p[role="alert"] { color: #98332a; }
 .card-body label { font-size: 14px; font-weight: 700; }
-.card-body :is(textarea, select, input, pre) { width: 100%; margin: 0; padding: 12px; border: 1px solid #899d91; border-radius: 7px; color: var(--ink); background: #fcfdf9; font-size: 16px; line-height: 1.5; }
+.card-body :is(textarea, select, input, pre) { width: 100%; margin: 0; padding: 12px; border: 1px solid #72887b; border-radius: 7px; color: var(--ink); background: #fcfdf9; font-size: 16px; line-height: 1.5; }
 .card-body :is(textarea, select, input) { margin-top: -6px; }
 .card-body textarea { resize: vertical; min-height: 100px; }
 .card-body textarea[aria-invalid="true"] { border-color: #98332a; }
 .card-body #size { margin-top: -8px; font-size: 12px; text-align: right; }
 .card-body pre { font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 45vh; overflow: auto; }
-.card-body button { padding: 13px; min-height: 46px; border: 1px solid #ccd8ce; border-radius: 7px; color: var(--green); font-size: 14px; font-weight: 700; cursor: pointer; }
+.card-body button { padding: 13px; min-height: 46px; border: 1px solid #72887b; border-radius: 7px; color: var(--green); font-size: 14px; font-weight: 700; cursor: pointer; }
 .card-body button:hover:not(:disabled) { background: #edf5ea; }
 .card-body button.primary { color: white; background: var(--green); border-color: transparent; }
 .card-body button.primary:hover:not(:disabled) { background: #194936; }

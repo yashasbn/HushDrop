@@ -3,6 +3,11 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
+export function shouldFocusResult(anchor: HTMLElement | null) {
+  const active = document.activeElement;
+  return active === document.body || !!anchor?.closest(".card-body")?.contains(active);
+}
+
 export function DemoCard({ title, children }: { title: string; children: ReactNode }) {
   const [cleared, setCleared] = useState(false);
   useEffect(() => {
