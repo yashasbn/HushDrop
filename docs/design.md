@@ -104,11 +104,11 @@ days after claim, revocation or expiry. It runs only when invoked; scheduling
 is not enabled. WAL and backups may retain encrypted records beyond SQL cleanup;
 on Neon, a zero history window minimizes this.
 
-The deployed app connects through Neon's pooler as a role that can only read
-and write rows in the two tables; the owner role runs migrations. Database
-connections to any non-loopback host require TLS with certificate and hostname
-verification, which the connection URL cannot downgrade. Vercel Functions run
-in Singapore, the same AWS region as the database.
+The [production setup](../README.md#production-database-neon) uses Neon's
+pooler and a role granted row access only to `secrets` and `rate_limits`.
+The owner runs migrations over a direct connection. Both paths require TLS
+with certificate and hostname verification for non-loopback hosts. Vercel
+Functions are configured for Singapore, the intended database region.
 
 ### Page map and proposed API
 

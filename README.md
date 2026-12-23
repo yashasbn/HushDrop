@@ -170,26 +170,40 @@ migrations.
    to 0. Otherwise Neon keeps up to 6 hours of change history, including
    ciphertext that claims and cleanup removed. A zero window also disables
    instant restore: lost drops cannot be recovered, only recreated.
-3. Copy the **direct** (not pooled) connection string for `neondb_owner` and
-   change `sslmode=require` to `sslmode=verify-full&sslrootcert=system`. In
-   this checkout, paste it at the hidden prompt so it stays out of shell
-   history, then migrate and create the app role with `psql` 16 or later:
+3. From a trusted checkout, migrate using the **direct** (not pooled) URL
+   for `neondb_owner`. Keep `channel_binding=require`. In Bash or Zsh, paste
+   the URL at the hidden prompt. Do not save it in Vercel or run tests with it.
 
    ```sh
-   read -rs OWNER_URL && export OWNER_URL
-   DATABASE_URL="$OWNER_URL" npm run db:migrate
-   psql "$OWNER_URL" -v ON_ERROR_STOP=1 -1 -f scripts/app-role.sql
-   unset OWNER_URL
+   (
+     printf 'Direct owner URL: '
+     IFS= read -rs OWNER_URL || exit 1
+     printf '\n'
+     DATABASE_URL="$OWNER_URL" npm run db:migrate
+   )
    ```
 
-   Run the same commands as the same role after future schema changes.
-   [`scripts/app-role.sql`](./scripts/app-role.sql) gives the role a random
-   password that nobody sees.
-4. In the Neon Console, under **Postgres database → Roles**, choose
-   **Reset password** for `hushdrop_app`, so Neon generates a password that
-   never appears in SQL. Copy the **pooled** connection string for
-   `hushdrop_app` (its host contains `-pooler`) and change `sslmode=require` to
-   `sslmode=verify-full`.
+   After migration succeeds, run [`scripts/app-role.sql`](./scripts/app-role.sql)
+   with `psql` 16 or later. Replace `<direct-host>` with only the hostname
+   from the same URL. Enter the owner password at the prompt, not on the
+   command line. Adjust the default database and owner names if needed.
+
+   ```sh
+   psql -X -W -v ON_ERROR_STOP=1 -1 -f scripts/app-role.sql \
+     'postgresql://neondb_owner@<direct-host>/neondb?sslmode=verify-full&sslrootcert=system&channel_binding=require'
+   ```
+
+   Run both commands again after schema changes. Grant access to new tables
+   explicitly only if needed. The script does not reset an existing login.
+4. On first setup, the script creates `hushdrop_app` with login disabled.
+   Do not create it in the Console: that grants `neon_superuser`. Follow
+   [Neon's restricted role procedure](https://neon.com/docs/manage/roles#create-a-restricted-role-without-exposing-its-password):
+   under **Postgres database → Roles**, **Reset password** for `hushdrop_app`
+   and save the generated password securely. After the reset completes, run
+   `ALTER ROLE hushdrop_app LOGIN;` as the owner in the Neon SQL Editor.
+   Copy the **pooled** URL for `hushdrop_app` (host contains `-pooler`),
+   change `sslmode=require` to `sslmode=verify-full` and keep
+   `channel_binding=require`.
 5. In Vercel, under **Settings → Environment Variables**, add these for
    **Production only**, marked **Sensitive**:
    - `DATABASE_URL`: the pooled `hushdrop_app` URL from step 4.
@@ -201,10 +215,13 @@ migrations.
    the hidden prompt. Expect `204`:
 
    ```sh
-   read -rs CRON_SECRET
-   printf 'Authorization: Bearer %s\n' "$CRON_SECRET" |
-     curl -sS -o /dev/null -w '%{http_code}\n' -H @- https://hushdrop-flame.vercel.app/api/internal/cleanup
-   unset CRON_SECRET
+   (
+     printf 'Cleanup secret: '
+     IFS= read -rs CRON_SECRET || exit 1
+     printf '\n'
+     printf 'Authorization: Bearer %s\n' "$CRON_SECRET" |
+       curl -sS -o /dev/null -w '%{http_code}\n' -H @- https://hushdrop-flame.vercel.app/api/internal/cleanup
+   )
    ```
 
    Then rerun the deployed smoke tests: sharing must still be off.
