@@ -120,6 +120,7 @@ run automatically.
 
 ## Planned, not deployed
 
-A cleanup schedule, production verification and a Vercel deployment remain
-to be implemented or verified. See the
+The landing page is deployed on Vercel with sharing off. A cleanup schedule,
+a production database and verification of production sharing remain to be
+implemented or verified. See the
 [product and security design](../design.md) for requirements and trust limits.

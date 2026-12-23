@@ -16,6 +16,7 @@ test("serves both pages with production protections and a fresh nonce per reques
       expect(headers["referrer-policy"]).toBe("no-referrer");
       expect(headers["x-content-type-options"]).toBe("nosniff");
       expect(headers["x-frame-options"]).toBe("DENY");
+      expect(headers["x-vercel-cache"] ?? "MISS").toBe("MISS");
       const policy = headers["content-security-policy"];
       expect(policy).toContain("frame-ancestors 'none'");
       expect(policy).not.toMatch(/'unsafe-(eval|inline)'/);
@@ -44,8 +45,8 @@ test("keeps demo controls off and removes the fragment without claiming", async 
   expect(mutations).toEqual([]);
 });
 
-test("rejects all sharing mutations even with the local demo flag set", async ({ request, baseURL }) => {
-  if (!baseURL) throw new Error("The production smoke tests require a loopback base URL");
+test("rejects all sharing mutations while sharing is off", async ({ request, baseURL }) => {
+  if (!baseURL) throw new Error("The production smoke tests require a base URL");
   const { payload, revokeToken } = await encryptSecret("fake smoke test message", 600);
   for (const [path, data] of [
     ["/api/secrets", payload],
