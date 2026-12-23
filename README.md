@@ -66,8 +66,9 @@ npm run dev -- --hostname 127.0.0.1
 
 After creating, revealing, clearing, or revoking a link, keyboard focus moves
 to the new result or back to the message field when it remains in the sharing
-card. Loading and error states also provide status messages. A full
-accessibility review, including screen-reader testing, is still pending.
+card. Loading and error states also provide status messages. Copy feedback uses
+a persistent status region that updates on each attempt. A full accessibility
+review, including screen-reader testing, is still pending.
 
 The configured origin must exactly match the browser's local origin. Binding the development
 server to loopback is essential: the origin check alone does not authenticate

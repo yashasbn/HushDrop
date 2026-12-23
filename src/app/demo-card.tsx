@@ -36,6 +36,7 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
   const [feedback, setFeedback] = useState("");
 
   async function copy() {
+    flushSync(() => setFeedback(""));
     try {
       await navigator.clipboard.writeText(value);
       setFeedback("Copied to clipboard.");
@@ -47,7 +48,7 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
   return (
     <>
       <button className="primary" type="button" onClick={copy}>{label}</button>
-      {feedback && <p role="status">{feedback}</p>}
+      <p className="copy-feedback" role="status">{feedback}</p>
     </>
   );
 }

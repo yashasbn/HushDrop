@@ -60,6 +60,40 @@ test("copies only on request, without putting the revocation token in the link",
   expect(await recipient.evaluate(() => navigator.clipboard.readText())).toBe(message);
 });
 
+test("updates a persistent copy status for repeated success and failure", async ({ page }) => {
+  await page.addInitScript(() => {
+    let attempts = 0;
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: () => new Promise<void>((resolve, reject) => {
+          const attempt = ++attempts;
+          window.addEventListener("finish-copy", () => {
+            if (attempt === 3) reject(new Error("Clipboard unavailable"));
+            else resolve();
+          }, { once: true });
+        }),
+      },
+    });
+  });
+  await page.route("**/api/secrets", (route) => route.fulfill({
+    status: 201,
+    json: { id: "A".repeat(22), expiresAt: "2030-01-01T00:00:00.000Z" },
+  }));
+  await create(page);
+
+  const status = page.getByRole("status");
+  await expect(status).toBeEmpty();
+  await status.evaluate((element) => { element.dataset.copyStatus = "original"; });
+  const copy = page.getByRole("button", { name: "Copy link" });
+  for (const expected of ["Copied to clipboard.", "Copied to clipboard.", "Could not copy. Select the text and copy it manually."]) {
+    await copy.click();
+    await expect(status).toBeEmpty();
+    await page.evaluate(() => window.dispatchEvent(new Event("finish-copy")));
+    await expect(status).toHaveText(expected);
+    await expect(status).toHaveAttribute("data-copy-status", "original");
+  }
+});
+
 test("previews do not consume, and only an explicit reveal gets the message once", async ({ page, context }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   const link = await create(page);
@@ -104,7 +138,7 @@ test("a malformed key does not burn the link, and the sender can still revoke it
   await expect(recipient.getByRole("main").getByRole("alert")).toContainText("invalid link");
   await expect(recipient.getByRole("main").getByRole("alert")).toBeFocused();
   await page.getByRole("button", { name: "Revoke link" }).click();
-  await expect(page.getByRole("status")).toContainText("Link revoked");
+  await expect(page.getByRole("status").filter({ hasText: "Link revoked" })).toBeVisible();
   await expect(page.getByLabel("Your message")).toBeFocused();
   await open(recipient, link);
   await recipient.getByRole("button", { name: "Reveal" }).click();
@@ -240,13 +274,13 @@ test("announces loading and preserves keyboard access after creation and revocat
     await route.fulfill({ status: 503 });
   });
   await page.getByRole("button", { name: "Revoke link" }).press("Enter");
-  await expect(page.getByRole("status")).toHaveText("Revoking link...");
+  await expect(page.getByRole("status").filter({ hasText: "Revoking link..." })).toBeVisible();
   releaseRevoke();
   await expect(page.getByRole("main").getByRole("alert")).toBeFocused();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("Could not confirm revocation");
   await page.unroute("**/revoke");
   await page.getByRole("button", { name: "Revoke link" }).press("Enter");
-  await expect(page.getByRole("status")).toContainText("Link revoked");
+  await expect(page.getByRole("status").filter({ hasText: "Link revoked" })).toBeVisible();
 });
 
 test("does not move focus back to the card after the user leaves during creation", async ({ page }) => {
