@@ -198,6 +198,29 @@ test("losing the response after commit never automatically retries or restores a
   await expect(replay.getByRole("main").getByRole("alert")).toContainText("Link unavailable");
 });
 
+test("exposes the UTF-8 size limit through a persistent alert", async ({ page }) => {
+  await page.goto("/");
+  const input = page.getByLabel("Your message");
+  const alert = page.getByRole("main").getByRole("alert");
+  const submit = page.getByRole("button", { name: "Create link" });
+  await expect(alert).toBeEmpty();
+  await alert.evaluate((element) => { element.dataset.sizeAlert = "original"; });
+  await input.fill("é".repeat(5121));
+  await expect(submit).toBeDisabled();
+  await expect(input).toHaveAttribute("aria-invalid", "true");
+  await expect(input).toHaveAccessibleDescription("Message too large. 10242 / 10240 UTF-8 bytes");
+  await expect(alert).toHaveText("Message too large. ");
+  await input.fill("é".repeat(5122));
+  await expect(alert).toHaveText("Message too large. ");
+  await input.fill("é".repeat(5120));
+  await expect(alert).toBeEmpty();
+  await expect(input).toHaveAttribute("aria-invalid", "false");
+  await expect(submit).toBeEnabled();
+  await input.fill("é".repeat(5121));
+  await expect(alert).toHaveText("Message too large. ");
+  await expect(alert).toHaveAttribute("data-size-alert", "original");
+});
+
 test("enforces the UTF-8 byte limit and sends the selected expiry", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByLabel("Expires in")).toHaveValue("600");
@@ -260,8 +283,7 @@ test("announces loading and preserves keyboard access after creation and revocat
   await page.getByRole("button", { name: "Create link" }).press("Enter");
   await expect(page.getByRole("status")).toHaveText("Creating link...");
   releaseCreate();
-  await expect(page.getByRole("main").getByRole("alert")).toBeFocused();
-  await expect(page.getByRole("main").getByRole("alert")).toContainText("Could not create a link");
+  await expect(page.getByRole("main").getByRole("alert").filter({ hasText: "Could not create a link" })).toBeFocused();
   await expect(page.getByLabel("Your message")).toHaveValue(message);
   await page.unroute("**/api/secrets");
   await page.getByRole("button", { name: "Create link" }).press("Enter");
