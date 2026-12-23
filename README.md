@@ -61,7 +61,9 @@ npm run dev -- --hostname 127.0.0.1
 3. Opening the link does not claim it. The recipient page removes the fragment
    key from the address bar after loading. If you refresh before revealing,
    reopen the original full link. Select **Reveal** to claim and decrypt once.
-4. **Clear message** removes the displayed text, not copies or screenshots.
+4. If copying is unavailable, choose **Select message** and use your usual
+   keyboard copy shortcut. **Clear message** removes the displayed text, not
+   copies or screenshots.
    Even if the connection drops after a claim, the message cannot be recovered.
 
 After creating, revealing, clearing, or revoking a link, keyboard focus moves

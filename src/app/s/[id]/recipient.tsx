@@ -15,7 +15,9 @@ export function Recipient({ id, enabled }: { id: string; enabled: boolean }) {
   const resultHeading = useRef<HTMLHeadingElement>(null);
   const resultNotice = useRef<HTMLParagraphElement>(null);
   const revealButton = useRef<HTMLButtonElement>(null);
+  const messageText = useRef<HTMLPreElement>(null);
   const focusAfterResult = useRef(false);
+  const [selectionError, setSelectionError] = useState("");
 
   useEffect(() => {
     if (!focusAfterResult.current) return;
@@ -27,7 +29,20 @@ export function Recipient({ id, enabled }: { id: string; enabled: boolean }) {
 
   function finish(next: Reveal) {
     focusAfterResult.current = shouldFocusResult(revealButton.current ?? resultHeading.current);
+    if (next.state !== "revealed") setSelectionError("");
     setResult(next);
+  }
+
+  function selectMessage() {
+    const text = messageText.current;
+    const selection = window.getSelection();
+    if (!text || !selection) {
+      setSelectionError("Could not select the message. Select it manually.");
+      return;
+    }
+    setSelectionError("");
+    text.focus();
+    selection.selectAllChildren(text);
   }
 
   useEffect(() => {
@@ -42,6 +57,7 @@ export function Recipient({ id, enabled }: { id: string; enabled: boolean }) {
     function reopen() {
       const previousResult = resultNotice.current ?? resultHeading.current;
       if (previousResult) focusAfterResult.current = shouldFocusResult(previousResult);
+      setSelectionError("");
       key.current = null;
       takeFragment();
       setResult((current) => current.state === "claiming" ? current : { state: "ready" });
@@ -98,8 +114,10 @@ export function Recipient({ id, enabled }: { id: string; enabled: boolean }) {
     return (
       <>
         <h2 ref={resultHeading} tabIndex={-1}>Revealed once.</h2>
-        <pre dir="auto" tabIndex={0}>{result.message}</pre>
+        <pre ref={messageText} dir="auto" tabIndex={0} role="region" aria-label="Revealed message">{result.message}</pre>
         <CopyButton value={result.message} label="Copy message" />
+        <button type="button" onClick={selectMessage}>Select message</button>
+        {selectionError && <p role="alert">{selectionError}</p>}
         <button type="button" onClick={() => finish({ state: "cleared" })}>Clear message</button>
       </>
     );
