@@ -116,11 +116,12 @@ run automatically.
 | Sender and recipient UI | [sender](../../src/app/sender.tsx), [recipient](../../src/app/s/%5Bid%5D/recipient.tsx) |
 | Browser encryption and link creation | [crypto](../../src/lib/crypto.ts), [create-secret](../../src/lib/create-secret.ts) |
 | API and rate-limit safeguards | [create](../../src/app/api/secrets/route.ts), [claim](../../src/app/api/secrets/%5Bid%5D/claim/route.ts), [revoke](../../src/app/api/secrets/%5Bid%5D/revoke/route.ts), [cleanup](../../src/app/api/internal/cleanup/route.ts), [demo-api](../../src/lib/demo-api.ts), [rate-limit foundation](../../src/lib/rate-limit.ts) |
-| Storage and page headers | [database schema](../../src/db/schema.ts), [proxy](../../src/proxy.ts) |
+| Storage and page headers | [database schema](../../src/db/schema.ts), [database connection](../../src/db/connection.ts), [app role](../../scripts/app-role.sql), [proxy](../../src/proxy.ts) |
 
 ## Planned, not deployed
 
-The landing page is deployed on Vercel with sharing off. A cleanup schedule,
-a production database and verification of production sharing remain to be
-implemented or verified. See the
+The landing page is deployed on Vercel with sharing off. The Neon production
+database is prepared, with verified TLS, a least-privilege app role and
+functions in the same region, but not yet connected. A cleanup schedule and
+verification of production sharing remain to be implemented or verified. See the
 [product and security design](../design.md) for requirements and trust limits.
